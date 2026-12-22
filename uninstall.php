@@ -17,6 +17,10 @@
  *
  * Every one of those defaults to off, so an uninstall with untouched settings
  * still leaves all of the user's content in place.
+ *
+ * Deliberately kept:
+ *  - The _clouansp_uid meta on posts that survive, so reinstalling and
+ *    re-importing an export updates them instead of creating duplicates
  */
 
 defined('WP_UNINSTALL_PLUGIN') || exit;
@@ -126,6 +130,9 @@ $clouansp_options = [
 	// Shared
 	'clouansp_db_version',
 	'clouansp_needs_rewrite_flush',
+	'clouansp_uid_backfilled',
+	// Import / Export
+	'clouansp_transfer_unresolved',
 	// Maps
 	'clouansp_map_suite_delete_icons_on_uninstall',
 	'clouansp_map_suite_show_maps_menu',
@@ -160,8 +167,14 @@ $wpdb->query(
 	 WHERE option_name LIKE '\_transient\_clouansp\_map\_rows\_%'
 	    OR option_name LIKE '\_transient\_timeout\_clouansp\_map\_rows\_%'
 	    OR option_name LIKE '\_transient\_clouansp\_story\_rows\_%'
-	    OR option_name LIKE '\_transient\_timeout\_clouansp\_story\_rows\_%'"
+	    OR option_name LIKE '\_transient\_timeout\_clouansp\_story\_rows\_%'
+	    OR option_name LIKE '\_transient\_clouansp\_import\_%'
+	    OR option_name LIKE '\_transient\_timeout\_clouansp\_import\_%'"
 );
+
+// Cleanup events for pending imports. The uploaded files they would delete sit
+// in the system temp directory, which the system clears on its own.
+wp_unschedule_hook('clouansp_transfer_cleanup');
 
 // Any icon attachment still present is user media and stays, but the tag meta
 // that marked it as a map icon is plugin data — remove it.

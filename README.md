@@ -223,6 +223,22 @@ The codebase is not prettier-clean; `npm run format` would rewrite large
 amounts of unrelated code. Match the surrounding style instead, and check that
 lint errors you care about fall on lines you actually touched.
 
+### Tests
+
+The PHPUnit suite in `tests/` covers content UUIDs and the import / export
+tool. It runs in [wp-env](https://developer.wordpress.org/block-editor/reference-guides/packages/packages-env/)
+(Docker), against the WordPress test library wp-env provides:
+
+```sh
+npm run test:php:setup           # once: start wp-env, composer install in the container
+npm run test:php                 # run the suite
+npm run env stop                 # stop the containers
+```
+
+`tests/`, `composer.json`, `phpunit.xml.dist`, `.wp-env.json` and `vendor/`
+are development files: `files[]` in package.json leaves them out of
+`plugin-zip`, so they never reach SVN.
+
 ### wp.org compliance
 
 Both official Plugin Check rulesets pass with zero findings. To re-run them
@@ -231,7 +247,7 @@ without a database (the `wp plugin check` command needs one):
 ```sh
 php ../plugin-check/vendor/bin/phpcs \
   --standard=../plugin-check/phpcs-rulesets/plugin-review.xml \
-  --extensions=php --ignore="*/node_modules/*,*/vendor/*" -p -s .
+  --extensions=php --ignore="*/node_modules/*,*/vendor/*,*/tests/*" -p -s .
 ```
 
 Repeat with `plugin-check.ruleset.xml`. Note that `phpcs:ignore` applies only to

@@ -40,6 +40,7 @@ require_once CLOUANSP_DIR . 'includes/capabilities.php';
 require_once CLOUANSP_DIR . 'includes/archive.php';
 require_once CLOUANSP_DIR . 'includes/cache.php';
 require_once CLOUANSP_DIR . 'includes/map-template.php';
+require_once CLOUANSP_DIR . 'includes/uid.php';
 
 // Info tab
 require_once CLOUANSP_DIR . 'includes/info/settings.php';
@@ -65,6 +66,9 @@ require_once CLOUANSP_DIR . 'includes/story/database.php';
 require_once CLOUANSP_DIR . 'includes/story/serializers.php';
 require_once CLOUANSP_DIR . 'includes/story/admin/menu.php';
 require_once CLOUANSP_DIR . 'includes/story/admin/api.php';
+
+// Import / Export
+require_once CLOUANSP_DIR . 'includes/transfer/transfer.php';
 
 // Blocks
 function clouansp_register_blocks(): void {
