@@ -1,6 +1,7 @@
 import { useRef, useEffect, useCallback } from '@wordpress/element';
 import { drawStory, drawPendingEdge, getNodeAtPoint, getEdgeAtPoint, preloadImages } from './canvas';
 import type { MapLayerVisibility } from './canvas';
+import { mapCanvasHeight } from '../../../shared/map-geometry';
 import type { StoryNode, StoryEdge, StoryPath, MapRenderData, MapObjectRef, MapAreaRef, LineStyle, MarkerType } from '../../types';
 
 interface Props {
@@ -51,7 +52,9 @@ export default function StoryCanvas( {
 	const animFrame  = useRef< number >( 0 );
 
 	const canvasW = mapData?.width        ?? 900;
-	const canvasH = mapData ? Math.round( mapData.width * mapData.aspectRatio ) : 600;
+	const canvasH = mapData
+		? mapCanvasHeight( mapData.width, mapData.aspectRatio )
+		: 600;
 
 	// Keep stateRef current and sync cursor whenever isEdgeMode changes.
 	useEffect( () => {

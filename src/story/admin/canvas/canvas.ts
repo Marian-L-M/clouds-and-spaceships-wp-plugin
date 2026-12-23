@@ -3,6 +3,7 @@ import {
 	drawLabelShape,
 	drawObjectMarker,
 	drawShapeLabel,
+	mapCanvasHeight,
 	objectUsesIcon,
 } from '../../../shared/map-geometry';
 import type { StoryNode, StoryEdge, StoryPath, MapRenderData, MapObjectRef, MapAreaRef, LineStyle, MarkerType } from '../../types';
@@ -80,7 +81,20 @@ function drawBackground( ctx: CanvasRenderingContext2D, W: number, H: number, st
 	if ( bg?.bgType === 'image' && bg.bgImageUrl ) {
 		const img = loadImage( bg.bgImageUrl );
 		if ( img.complete && img.naturalWidth ) {
-			ctx.drawImage( img, 0, 0, W, H );
+			// Cover-fit, centered — matches the map and the public story.
+			const scale = Math.max(
+				W / img.naturalWidth,
+				H / img.naturalHeight
+			);
+			const drawW = img.naturalWidth * scale;
+			const drawH = img.naturalHeight * scale;
+			ctx.drawImage(
+				img,
+				( W - drawW ) / 2,
+				( H - drawH ) / 2,
+				drawW,
+				drawH
+			);
 			return;
 		}
 		img.onload = () => {};
@@ -212,7 +226,7 @@ function drawMapLabels( ctx: CanvasRenderingContext2D, W: number, H: number, sta
 function drawMapObjects( ctx: CanvasRenderingContext2D, W: number, H: number, state: DrawState ): void {
 	if ( ! state.mapData || ! state.layers.objects ) return;
 	const { width: mapW, aspectRatio } = state.mapData;
-	const mapH = mapW * aspectRatio;
+	const mapH = mapCanvasHeight( mapW, aspectRatio );
 
 	ctx.save();
 

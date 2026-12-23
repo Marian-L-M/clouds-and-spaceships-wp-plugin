@@ -193,6 +193,7 @@ export interface MapRenderData {
 	id:          number;
 	title:       string;
 	width:       number;
+	/** Width ÷ height. Use mapCanvasHeight() to get the height. */
 	aspectRatio: number;
 	bgType:      'color' | 'image';
 	bgColor:     string;

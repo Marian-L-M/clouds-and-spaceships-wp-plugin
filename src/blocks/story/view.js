@@ -10,6 +10,7 @@ import {
 	drawObjectMarker,
 	drawShapeLabel,
 	findLabelPartAtPoint,
+	mapCanvasHeight,
 	measureObjectMarker,
 	objectUsesIcon,
 } from '../../shared/map-geometry';
@@ -423,7 +424,7 @@ function drawStory( canvas, data, activeNodeId, onImgLoad, layers ) {
 
 	if ( m?.objects && layers.objects ) {
 		const mapW = m.width;
-		const mapH = mapW * m.aspectRatio;
+		const mapH = mapCanvasHeight( mapW, m.aspectRatio );
 		ctx.save();
 		// The map is drawn at the story canvas size, so stored sizes are scaled.
 		const scale = W / mapW;
@@ -862,7 +863,7 @@ function initBlock( blockEl ) {
 
 	const m    = data.mapData;
 	const canW = m?.width ?? 900;
-	const canH = m ? Math.round( m.width * m.aspectRatio ) : 600;
+	const canH = m ? mapCanvasHeight( m.width, m.aspectRatio ) : 600;
 
 	canvas.width  = canW;
 	canvas.height = canH;
@@ -987,7 +988,7 @@ function initBlock( blockEl ) {
 
 		if ( m?.objects && layers.objects ) {
 			const mapW = m.width;
-			const mapH = mapW * m.aspectRatio;
+			const mapH = mapCanvasHeight( mapW, m.aspectRatio );
 			for ( let i = m.objects.length - 1; i >= 0; i-- ) {
 				const obj = m.objects[ i ];
 				if ( ! obj.infoboxResolved ) continue;
