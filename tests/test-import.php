@@ -105,6 +105,52 @@ class Test_Clouansp_Import extends Clouansp_Transfer_TestCase {
 		$this->assertSame('1', get_post_meta($icon, '_clouansp_map_icon', true));
 	}
 
+	public function test_missing_parent_categories_are_created(): void {
+		$realms = wp_insert_term('Realms', 'category')['term_id'];
+		$sky    = wp_insert_term('Sky', 'category', ['parent' => $realms])['term_id'];
+		$cities = wp_insert_term('Cities', 'category', ['parent' => $sky])['term_id'];
+		wp_set_object_terms($this->ids['wiki'], [$cities], 'category');
+		$zip = $this->export(['wiki' => [$this->ids['wiki']]]);
+		array_map(static fn(int $id) => wp_delete_term($id, 'category'), [$cities, $sky, $realms]);
+
+		$this->import($zip);
+
+		$term = static fn(string $slug): WP_Term => get_term_by('slug', $slug, 'category');
+		$this->assertSame($term('sky')->term_id, $term('cities')->parent);
+		$this->assertSame($term('realms')->term_id, $term('sky')->parent);
+		$this->assertSame(['Realms', 0], [$term('realms')->name, $term('realms')->parent]);
+	}
+
+	public function test_existing_categories_stay_as_they_are(): void {
+		$realms = wp_insert_term('Realms', 'category')['term_id'];
+		$sky    = wp_insert_term('Sky', 'category', ['parent' => $realms])['term_id'];
+		$cities = wp_insert_term('Cities', 'category', ['parent' => $sky])['term_id'];
+		wp_set_object_terms($this->ids['wiki'], [$cities], 'category');
+		$zip = $this->export(['wiki' => [$this->ids['wiki']]]);
+		wp_delete_term($cities, 'category');
+		wp_update_term($sky, 'category', ['name' => 'My sky', 'parent' => 0]);
+
+		$this->import($zip);
+
+		$this->assertSame($sky, get_term_by('slug', 'cities', 'category')->parent);
+		$this->assertSame(['My sky', 0], [get_term($sky)->name, get_term($sky)->parent]);
+	}
+
+	public function test_files_that_only_name_the_parent_category_still_work(): void {
+		$parent = wp_insert_term('Realms', 'category')['term_id'];
+		$child  = wp_insert_term('Sky', 'category', ['parent' => $parent])['term_id'];
+		wp_set_object_terms($this->ids['wiki'], [$child], 'category');
+		$zip = $this->export(['wiki' => [$this->ids['wiki']]]);
+		$this->edit_package($zip, static function (array &$docs): void {
+			unset($docs['wiki.json'][0]['terms']['category'][0]['ancestors']);
+		});
+		wp_delete_term($child, 'category');
+
+		$this->import($zip);
+
+		$this->assertSame($parent, get_term_by('slug', 'sky', 'category')->parent);
+	}
+
 	public function test_statuses_the_save_endpoints_refuse_are_kept(): void {
 		wp_update_post(['ID' => $this->ids['map'], 'post_status' => 'pending']);
 		$zip = $this->export();
@@ -151,6 +197,18 @@ class Test_Clouansp_Import extends Clouansp_Transfer_TestCase {
 
 	public function test_matching_versions_produce_no_warnings(): void {
 		$this->assertSame([], $this->analyse($this->export(['glossary' => [$this->ids['glossary']]]))['warnings']);
+	}
+
+	public function test_items_of_a_switched_off_feature_are_reported(): void {
+		$zip = $this->export();
+		unregister_post_type('clouansp_glossary');
+		$glossary_off = $this->analyse($zip)['warnings'];
+		$maps_only    = $this->analyse($this->export(['map' => [$this->ids['child_map']]]))['warnings'];
+		clouansp_wiki_register_glossary_post_type();
+
+		$this->assertCount(1, $glossary_off);
+		$this->assertStringContainsString('glossary is switched off', $glossary_off[0]);
+		$this->assertSame([], $maps_only);
 	}
 
 	public function test_malformed_items_are_skipped(): void {

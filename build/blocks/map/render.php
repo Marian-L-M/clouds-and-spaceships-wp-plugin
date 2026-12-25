@@ -30,10 +30,7 @@ if (! $clouansp_map || $clouansp_map->post_type !== 'clouansp_map') {
 }
 
 // Respect post status: draft/pending only visible to map managers; private requires read_private_posts.
-if ($clouansp_map->post_status === 'private' && ! current_user_can('read_private_posts')) {
-	return;
-}
-if (! in_array($clouansp_map->post_status, ['publish', 'private'], true) && ! current_user_can('clouansp_manage_maps')) {
+if (! clouansp_map_suite_is_map_visible($clouansp_map->post_status)) {
 	return;
 }
 
@@ -49,21 +46,16 @@ if (! $clouansp_data) {
 	return;
 }
 
-// MasterMap regions: apply the same visibility rules to each child map that
-// gate the map itself above — otherwise draft/private child maps would leak
-// their title/excerpt/thumbnail/URL to visitors and navigate to a 404.
+// Child and parent maps: apply the same visibility rules that gate the map
+// itself above — otherwise draft/private maps would leak their title/excerpt/
+// thumbnail/URL to visitors and navigate to a 404.
 $clouansp_visible_regions = array_values(array_filter(
 	$clouansp_data['hierarchy_regions'],
-	static function (array $region): bool {
-		$status = $region['child_map_status'] ?? '';
-		if ($status === 'publish') {
-			return true;
-		}
-		if ($status === 'private') {
-			return current_user_can('read_private_posts');
-		}
-		return $status !== '' && current_user_can('clouansp_manage_maps');
-	}
+	static fn(array $region): bool => clouansp_map_suite_is_map_visible($region['child_map_status'])
+));
+$clouansp_visible_parents = array_values(array_filter(
+	$clouansp_data['parent_maps'],
+	static fn(array $parent): bool => clouansp_map_suite_is_map_visible($parent['status'])
 ));
 
 $clouansp_width  = $clouansp_data['width'];
@@ -84,7 +76,7 @@ $clouansp_map_data = [
 	'areas'            => $clouansp_data['areas'],
 	'labels'           => $clouansp_data['labels'],
 	'hierarchyRegions' => $clouansp_visible_regions,
-	'parentMaps'       => $clouansp_data['parent_maps'],
+	'parentMaps'       => $clouansp_visible_parents,
 	// Which layers the author left on. The frontend starts from these and
 	// lets the visitor toggle from there.
 	'showAreas'        => clouansp_map_suite_layer_visible($clouansp_map_id, '_clouansp_map_show_areas'),

@@ -1,208 +1,201 @@
-import {
-	Button,
-	Flex,
-	FlexBlock,
-	FlexItem,
-	Popover,
-} from '@wordpress/components';
-import { plus } from '@wordpress/icons';
+import { Icon } from '@wordpress/components';
+import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { mapMarker } from '@wordpress/icons';
+import type { ReactNode } from 'react';
+import Section from '../../../../shared/admin/Section';
+import { getDefaultNodes, placeNodes } from '../../areas';
+import { settingsToDrawState } from '../../canvas';
 import HierarchyCanvas from '../canvases/HierarchyCanvas';
 import HierarchyRegionList from '../lists/HierarchyRegionList';
-import { settingsToDrawState } from '../../canvas';
-import { getDefaultNodes } from '../../areas';
-import { useMapResource } from '../useMapResource';
-import { SHAPE_TYPE_DEFAULT } from '../../../choices';
+import { DRAFT_ID, type ItemList } from '../useItems';
+import type { LoadState } from '../useMapResource';
+import AddTools from '../shared/AddTools';
+import { SHAPE_ICONS } from '../shared/choiceIcons';
+import { REGION_SHORTCUTS } from '../shortcuts';
+import { useAddTool } from '../useAddTool';
+import ItemsMode from './ItemsMode';
+import {
+	SHAPE_TYPES,
+	SHAPE_TYPE_DEFAULT,
+	type ShapeType,
+} from '../../../choices';
 import type {
-	MapSettings,
 	HierarchyRegion,
+	MapSettings,
 	Node,
 	ParentMapRef,
 } from '../../../types';
-import { useState } from '@wordpress/element';
 
 interface Props {
 	mapId: number;
 	settings: MapSettings;
-	regions: HierarchyRegion[];
-	selectedRegionId: number | null;
+	list: ItemList< HierarchyRegion >;
+	loadState: LoadState;
+	details: ReactNode;
 	parentMaps: ParentMapRef[];
-	onRegionsLoaded: ( regions: HierarchyRegion[] ) => void;
-	onSelect: ( id: number ) => void;
-	onDeselect: () => void;
-	onNodesUpdate: ( regionId: number, nodes: Node[] ) => void;
-	onDelete: ( id: number ) => Promise< void >;
+	/** Whether the region is open now; unsaved input can hold it back. */
+	onOpen: ( id: number ) => boolean;
+	onClose: () => void;
+	/** Does something that closes the open form, after asking if needed. */
+	onLeaveItem: ( next: () => void ) => void;
+	onNodesChange: ( id: number, nodes: Node[] ) => void;
+	onDelete: ( id: number ) => void;
 }
 
 export default function HierarchyPanel( {
 	mapId,
 	settings,
-	regions,
-	selectedRegionId,
+	list,
+	loadState,
+	details,
 	parentMaps,
-	onRegionsLoaded,
-	onSelect,
-	onDeselect,
-	onNodesUpdate,
+	onOpen,
+	onClose,
+	onLeaveItem,
+	onNodesChange,
 	onDelete,
 }: Props ) {
-	useMapResource< HierarchyRegion >( mapId, 'hierarchy', onRegionsLoaded );
+	const { items, selected } = list;
+	const { tool, toggle, clear } = useAddTool< ShapeType >(
+		selected?.id ?? null
+	);
+	const shape = tool ?? SHAPE_TYPE_DEFAULT;
+	const [ peekId, setPeekId ] = useState< number | null >( null );
 
-	async function handleAddRegion() {
-		if ( ! mapId ) return;
-		// Create a placeholder region with no child yet; user assigns it in the context panel.
-		// We use child_map_id=0 as a sentinel and immediately select it.
-		// The REST API requires a valid child_map_id, so we create with the map's own ID as
-		// a placeholder — but the API rejects self-links. Instead, just insert an empty polygon
-		// that the user fills in via the context form.
-		//
-		// Strategy: optimistically add a local-only "draft" region, select it for editing.
-		// It won't be persisted until the user saves from the context panel (which requires
-		// a valid child_map_id). We mark it with id=-1 as an unsaved sentinel.
-		const draft: HierarchyRegion = {
-			id: -1,
-			parent_map_id: mapId,
-			child_map_id: 0,
-			shape_type: SHAPE_TYPE_DEFAULT,
-			nodes: getDefaultNodes( SHAPE_TYPE_DEFAULT ),
-			canvas_styles: {
-				fill: '#e8a020',
-				stroke: '#e8a020',
-				strokeWidth: 2,
-			},
-			title_override: null,
-			description_override: null,
-			child_map_title: '',
-			child_map_excerpt: '',
-			child_map_status: '',
-			child_map_thumbnail: '',
-			child_map_url: '',
-			created_at: '',
-			updated_at: '',
-		};
-		onRegionsLoaded( [ ...regions, draft ] );
-		onSelect( -1 );
+	// The server refuses a region without a child map. So a new one stays a
+	// draft in the editor until the user has picked a map and saves it.
+	function addDraft( nodes: Node[] ) {
+		onLeaveItem( () => {
+			clear();
+			list.add( {
+				id: DRAFT_ID,
+				parent_map_id: mapId,
+				child_map_id: 0,
+				shape_type: shape,
+				nodes,
+				canvas_styles: {
+					fill: '#e8a020',
+					stroke: '#e8a020',
+					strokeWidth: 2,
+				},
+				title_override: null,
+				description_override: null,
+				child_map_title: '',
+				child_map_excerpt: '',
+				child_map_status: '',
+				child_map_thumbnail: '',
+				child_map_url: '',
+				created_at: '',
+				updated_at: '',
+			} );
+			list.select( DRAFT_ID );
+		} );
 	}
 
-	async function handleDelete( id: number ) {
-		if ( id === -1 ) {
-			// Unsaved draft — just remove locally.
-			onRegionsLoaded( regions.filter( ( r ) => r.id !== -1 ) );
-			onDeselect();
-			return;
+	const regions = items.filter( ( region ) => region.id !== DRAFT_ID );
+
+	function hint(): string {
+		if ( tool ) {
+			return __(
+				'Click the map where the new region belongs. Esc cancels.',
+				'clouds-and-spaceships'
+			);
 		}
-		if (
-			! confirm( __( 'Delete this hierarchy region?', 'clouds-and-spaceships' ) )
-		)
-			return;
-		await onDelete( id );
+		return selected
+			? __(
+					'Click a node to pick it up, click again or press Enter to place it, Delete removes it, Esc cancels. Click empty canvas to add a node.',
+					'clouds-and-spaceships'
+			  )
+			: __(
+					'Draw a region that links to a child map. Visitors see a card on hover and open the child map with a click.',
+					'clouds-and-spaceships'
+			  );
 	}
-
-	const drawState = settingsToDrawState( settings );
-
-	// Help information
-	const [ isVisibleHelpInformation, setIsVisibleHelpInformation ] =
-		useState( false );
-	const toggleVisibleHelpInformation = () => {
-		setIsVisibleHelpInformation( ( state: boolean ) => ! state );
-	};
 
 	return (
-		<div
-			className="clouansp-tab-panel clouansp-tab-panel--active"
-			data-panel="hierarchy"
-			role="tabpanel"
+		<ItemsMode
+			title={ __( 'Child maps', 'clouds-and-spaceships' ) }
+			count={ regions.length }
+			loadState={ loadState }
+			addLabel={ __( 'Add region', 'clouds-and-spaceships' ) }
+			onAdd={ () => addDraft( getDefaultNodes( shape ) ) }
+			details={ details }
+			hint={ hint() }
+			shortcuts={ REGION_SHORTCUTS }
+			canvas={
+				<HierarchyCanvas
+					drawState={ settingsToDrawState( settings ) }
+					regions={ items }
+					selectedRegionId={ selected?.id ?? null }
+					onSelect={ onOpen }
+					onDeselect={ onClose }
+					onNodesChange={ onNodesChange }
+					peekRegionId={ peekId }
+					onPeekEnd={ () => setPeekId( null ) }
+					isPlacing={ tool !== null }
+					onPlace={ ( { x, y } ) =>
+						addDraft(
+							placeNodes( shape, {
+								x: x / settings.width,
+								y: ( y / settings.width ) * settings.aspectRatio,
+							} )
+						)
+					}
+					overlay={
+						<AddTools
+							choices={ SHAPE_TYPES }
+							icons={ SHAPE_ICONS }
+							active={ tool }
+							onSelect={ toggle }
+						/>
+					}
+				/>
+			}
 		>
-			<Flex gap={ 2 } direction="column" align="center">
-				<div className="clouansp-objects-layout">
-					{ /* ── Parent maps breadcrumb scaffold ── */ }
-					{ parentMaps.length > 0 && (
-						<div className="clouansp-hierarchy-parents">
-							<span className="clouansp-hierarchy-parents__label">
-								{ __( 'Parent maps:', 'clouds-and-spaceships' ) }
-							</span>
-							{ parentMaps.map( ( p ) => (
-								<a
-									key={ p.map_id }
-									href={ p.url }
-									className="clouansp-hierarchy-parents__link"
-								>
-									{ p.thumbnail && (
-										<img src={ p.thumbnail } alt="" />
-									) }
-									{ p.title }
-								</a>
-							) ) }
-						</div>
-					) }
-					<FlexBlock style={ { width: '100%' } }>
-						<Flex gap={ 4 } align="start" justify="space-between">
-							<FlexItem>
-								<Button
-									variant="tertiary"
-									onClick={ toggleVisibleHelpInformation }
-								>
-									{ __( 'Help Information', 'clouds-and-spaceships' ) }
-									{ isVisibleHelpInformation && (
-										<Popover
-											headerTitle={ __( 'Help Information', 'clouds-and-spaceships' ) }
-											expandOnMobile
-										>
-											<ol
-												style={ {
-													width: 320,
-													maxWidth: '100%',
-												} }
-											>
-												<li>
-													{ __(
-														'Draw a polygon region that links to a child map.',
-														'clouds-and-spaceships'
-													) }
-												</li>
-												<li>
-													{ __(
-														'Click a node to reposition it.',
-														'clouds-and-spaceships'
-													) }
-												</li>
-												<li>
-													{ __(
-														'Click empty canvas on a selected region to add a node.',
-														'clouds-and-spaceships'
-													) }
-												</li>
-											</ol>
-										</Popover>
-									) }
-								</Button>
-							</FlexItem>
-							<Button
-								variant="primary"
-								icon={ plus }
-								onClick={ handleAddRegion }
-							>
-								{ __( 'Add Region', 'clouds-and-spaceships' ) }
-							</Button>
-						</Flex>
-					</FlexBlock>
-
-					<HierarchyCanvas
-						drawState={ drawState }
-						regions={ regions }
-						selectedRegionId={ selectedRegionId }
-						onSelect={ onSelect }
-						onDeselect={ onDeselect }
-						onNodesChange={ onNodesUpdate }
-					/>
-
+			{ () => (
+				<>
 					<HierarchyRegionList
-						regions={ regions.filter( ( r ) => r.id !== -1 ) }
-						onSelect={ onSelect }
-						onDelete={ handleDelete }
+						regions={ regions }
+						onSelect={ onOpen }
+						onDelete={ onDelete }
+						peekId={ peekId }
+						onPeek={ setPeekId }
 					/>
-				</div>
-			</Flex>
-		</div>
+					{ parentMaps.length > 0 && (
+						<Section
+							title={ __(
+								'Parent maps',
+								'clouds-and-spaceships'
+							) }
+						>
+							<p className="clouansp-help">
+								{ __(
+									'Maps that link to this one.',
+									'clouds-and-spaceships'
+								) }
+							</p>
+							<ul className="clouansp-parent-maps">
+								{ parentMaps.map( ( p ) => (
+									<li key={ p.map_id }>
+										<a href={ p.url }>
+											<Icon
+												icon={ mapMarker }
+												size={ 20 }
+											/>
+											{ p.title ||
+												__(
+													'(no title)',
+													'clouds-and-spaceships'
+												) }
+										</a>
+									</li>
+								) ) }
+							</ul>
+						</Section>
+					) }
+				</>
+			) }
+		</ItemsMode>
 	);
 }

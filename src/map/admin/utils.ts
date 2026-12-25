@@ -1,19 +1,22 @@
+import wpApiFetch from '@wordpress/api-fetch';
 import { createApiFetch } from '../../shared/admin/api';
 
 /** Map-suite REST namespace. */
 export const apiFetch = createApiFetch( '/clouansp-map-suite/v1' );
 
-// ── Keyboard ──────────────────────────────────────────────────────────────────
-
 /**
- * True when the event originates from a form field, so canvas keyboard
- * shortcuts don't hijack typing (Enter in a text input, Backspace while
- * editing, arrow keys in number fields, …).
+ * Puts a file into the Media Library. This is core's own upload route, so an
+ * SVG passes the sanitizer in includes/map/admin/icons.php like any other.
  */
-export function isTypingTarget( e: Event ): boolean {
-	const t = e.target as HTMLElement | null;
-	return !! t && typeof t.closest === 'function' &&
-		!! t.closest( 'input, textarea, select, [contenteditable="true"]' );
+export async function uploadMedia( file: File ): Promise< { id: number; url: string } > {
+	const body = new FormData();
+	body.append( 'file', file );
+	const attachment = await wpApiFetch< { id: number; source_url: string } >( {
+		path: '/wp/v2/media',
+		method: 'POST',
+		body,
+	} );
+	return { id: attachment.id, url: attachment.source_url };
 }
 
 // ── Image cache ───────────────────────────────────────────────────────────────

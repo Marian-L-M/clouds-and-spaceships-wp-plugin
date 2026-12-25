@@ -1,12 +1,10 @@
-import {
-	RadioControl,
-	RangeControl,
-	TextControl,
-	__experimentalNumberControl as NumberControl,
-} from '@wordpress/components';
+import { RadioControl, RangeControl, TextControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import ColorField from '../../../../shared/admin/ColorField';
+import NumberField from '../../../../shared/admin/NumberField';
+import Section from '../../../../shared/admin/Section';
 import InfoboxSection, { infoboxFormDefaults } from './shared/InfoboxSection';
+import { LABEL_PLACEMENTS, LABEL_PLACEMENT_DEFAULT } from '../../../choices';
 import type {
 	LabelFormData,
 	LabelSavePayload,
@@ -20,208 +18,152 @@ interface Props {
 }
 
 export default function LabelForm( { formData, onChange }: Props ) {
-	function set< K extends keyof LabelFormData >(
-		key: K,
-		val: LabelFormData[ K ]
-	) {
-		onChange( { ...formData, [ key ]: val } );
+	function update( changes: Partial< LabelFormData > ) {
+		onChange( { ...formData, ...changes } );
 	}
 
+	const px = __( 'px', 'clouds-and-spaceships' );
 	const isIndicator = formData.placement === 'indicator';
 
 	return (
 		<>
-			{ /* ── Text ── */ }
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Label', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<TextControl
-							__next40pxDefaultSize
-							label={ __( 'Text', 'clouds-and-spaceships' ) }
-							value={ formData.text }
-							onChange={ ( v ) => set( 'text', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __(
-								'Label Time',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.object_time }
-							step={ 1 }
-							onChange={ ( v ) =>
-								set(
-									'object_time',
-									parseInt( v ?? '', 10 ) || 0
-								)
-							}
-						/>
-					</div>
+			<Section title={ __( 'Label', 'clouds-and-spaceships' ) }>
+				<TextControl
+					__next40pxDefaultSize
+					label={ __( 'Text', 'clouds-and-spaceships' ) }
+					value={ formData.text }
+					onChange={ ( v ) => update( { text: v } ) }
+				/>
+				<div className="clouansp-half">
+					<NumberField
+						label={ __( 'Label time', 'clouds-and-spaceships' ) }
+						value={ formData.object_time }
+						step={ 1 }
+						onChange={ ( v ) =>
+							update( { object_time: parseInt( v, 10 ) || 0 } )
+						}
+					/>
 				</div>
-			</section>
+			</Section>
 
-			{ /* ── Placement ── */ }
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Placement', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<RadioControl
-							label={ __(
-								'Placement mode',
-								'clouds-and-spaceships'
-							) }
-							hideLabelFromVision
-							selected={ isIndicator ? 'indicator' : 'centered' }
-							options={ [
-								{
-									label: __(
-										'Centered on point',
-										'clouds-and-spaceships'
-									),
-									value: 'centered',
-								},
-								{
-									label: __(
-										'Indicator (line & dot)',
-										'clouds-and-spaceships'
-									),
-									value: 'indicator',
-								},
-							] }
-							onChange={ ( v ) =>
-								set( 'placement', v as LabelPlacement )
-							}
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __( 'X (px)', 'clouds-and-spaceships' ) }
-							value={ formData.x }
-							step={ 1 }
-							onChange={ ( v ) =>
-								set( 'x', parseInt( v ?? '', 10 ) || 0 )
-							}
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __( 'Y (px)', 'clouds-and-spaceships' ) }
-							value={ formData.y }
-							step={ 1 }
-							onChange={ ( v ) =>
-								set( 'y', parseInt( v ?? '', 10 ) || 0 )
-							}
-						/>
-					</div>
-					{ isIndicator && (
-						<>
-							<div className="clouansp-grid__group">
-								<NumberControl
-									label={ __(
-										'Label Offset X (px)',
-										'clouds-and-spaceships'
-									) }
-									value={ formData.offset_x }
-									step={ 1 }
-									onChange={ ( v ) =>
-										set(
-											'offset_x',
-											parseInt( v ?? '', 10 ) || 0
-										)
-									}
-								/>
-							</div>
-							<div className="clouansp-grid__group">
-								<NumberControl
-									label={ __(
-										'Label Offset Y (px)',
-										'clouds-and-spaceships'
-									) }
-									value={ formData.offset_y }
-									step={ 1 }
-									onChange={ ( v ) =>
-										set(
-											'offset_y',
-											parseInt( v ?? '', 10 ) || 0
-										)
-									}
-								/>
-							</div>
-						</>
-					) }
+			<Section title={ __( 'Placement', 'clouds-and-spaceships' ) }>
+				<RadioControl
+					label={ __( 'Placement', 'clouds-and-spaceships' ) }
+					hideLabelFromVision
+					selected={ isIndicator ? 'indicator' : 'centered' }
+					options={ LABEL_PLACEMENTS }
+					onChange={ ( v ) =>
+						update( { placement: v as LabelPlacement } )
+					}
+				/>
+				<div className="clouansp-half">
+					<NumberField
+						label={ __( 'X', 'clouds-and-spaceships' ) }
+						unit={ px }
+						value={ formData.x }
+						step={ 1 }
+						onChange={ ( v ) =>
+							update( { x: parseInt( v, 10 ) || 0 } )
+						}
+					/>
+				</div>
+				<div className="clouansp-half">
+					<NumberField
+						label={ __( 'Y', 'clouds-and-spaceships' ) }
+						unit={ px }
+						value={ formData.y }
+						step={ 1 }
+						onChange={ ( v ) =>
+							update( { y: parseInt( v, 10 ) || 0 } )
+						}
+					/>
 				</div>
 				{ isIndicator && (
-					<p className="description">
-						{ __(
-							'The dot marks the X/Y point; the label box sits at the offset, connected by a line.',
-							'clouds-and-spaceships'
-						) }
-					</p>
+					<>
+						<div className="clouansp-half">
+							<NumberField
+								label={ __(
+									'Offset X',
+									'clouds-and-spaceships'
+								) }
+								unit={ px }
+								value={ formData.offset_x }
+								step={ 1 }
+								onChange={ ( v ) =>
+									update( {
+										offset_x: parseInt( v, 10 ) || 0,
+									} )
+								}
+							/>
+						</div>
+						<div className="clouansp-half">
+							<NumberField
+								label={ __(
+									'Offset Y',
+									'clouds-and-spaceships'
+								) }
+								unit={ px }
+								value={ formData.offset_y }
+								step={ 1 }
+								onChange={ ( v ) =>
+									update( {
+										offset_y: parseInt( v, 10 ) || 0,
+									} )
+								}
+							/>
+						</div>
+						<p className="clouansp-help">
+							{ __(
+								'The dot marks the point. The label sits at the offset, connected by a line.',
+								'clouds-and-spaceships'
+							) }
+						</p>
+					</>
 				) }
-			</section>
+			</Section>
 
-			{ /* ── Infobox ── */ }
-			<InfoboxSection formData={ formData } onChange={ onChange } />
-			<p className="description">
-				{ __(
-					'Labels with infobox content open the infobox drawer when clicked on the map; labels without stay purely decorative.',
+			<InfoboxSection
+				formData={ formData }
+				onChange={ onChange }
+				note={ __(
+					'A label with infobox content opens the infobox drawer when clicked. Without content it is only decoration.',
 					'clouds-and-spaceships'
 				) }
-			</p>
+			/>
 
-			{ /* ── Design ── */ }
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Design', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<RangeControl
-							label={ __(
-								'Font Size (px)',
-								'clouds-and-spaceships'
-							) }
-							min={ 8 }
-							max={ 64 }
-							step={ 1 }
-							value={ formData.style_font_size }
-							onChange={ ( v ) =>
-								set( 'style_font_size', v ?? 14 )
-							}
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Background Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_bg }
-							onChange={ ( v ) => set( 'style_bg', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Border Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_border }
-							onChange={ ( v ) => set( 'style_border', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Text Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_text_color }
-							onChange={ ( v ) => set( 'style_text_color', v ) }
-						/>
-					</div>
+			<Section title={ __( 'Design', 'clouds-and-spaceships' ) }>
+				<RangeControl
+					__next40pxDefaultSize
+					label={ __( 'Font size (px)', 'clouds-and-spaceships' ) }
+					min={ 8 }
+					max={ 64 }
+					step={ 1 }
+					withInputField
+					value={ formData.style_font_size }
+					onChange={ ( v ) => update( { style_font_size: v ?? 14 } ) }
+				/>
+				<div className="clouansp-half">
+					<ColorField
+						label={ __( 'Background', 'clouds-and-spaceships' ) }
+						value={ formData.style_bg }
+						onChange={ ( v ) => update( { style_bg: v } ) }
+					/>
 				</div>
-			</section>
+				<div className="clouansp-half">
+					<ColorField
+						label={ __( 'Border', 'clouds-and-spaceships' ) }
+						value={ formData.style_border }
+						onChange={ ( v ) => update( { style_border: v } ) }
+					/>
+				</div>
+				<div className="clouansp-half">
+					<ColorField
+						label={ __( 'Text', 'clouds-and-spaceships' ) }
+						value={ formData.style_text_color }
+						onChange={ ( v ) => update( { style_text_color: v } ) }
+					/>
+				</div>
+			</Section>
 		</>
 	);
 }
@@ -233,7 +175,7 @@ export function defaultLabelFormData(
 ): LabelFormData {
 	return {
 		text: label?.text || '',
-		placement: label?.placement || 'centered',
+		placement: label?.placement || LABEL_PLACEMENT_DEFAULT,
 		x: label ? label.x : x ?? 0,
 		y: label ? label.y : y ?? 0,
 		offset_x: label?.offset_x ?? 40,

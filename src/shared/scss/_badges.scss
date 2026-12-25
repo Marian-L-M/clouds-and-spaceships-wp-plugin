@@ -1,60 +1,62 @@
 @use "tokens" as *;
 
-// Status pills, shared by the settings screens and both editors. One set,
+// Status badges, shared by the settings screens and both editors. One set,
 // imported everywhere, so a badge renders the same on any page.
 
 .clouansp-badge {
 	display: inline-block;
-	padding: 1px 7px;
-	border-radius: 10px;
-	font-size: 11px;
-	font-weight: 600;
-	line-height: 1.6;
+	padding: 0 $space-05;
+	border-radius: $radius;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 20px;
+	white-space: nowrap;
 	vertical-align: middle;
 	background: $color-border-subtle;
-	color: $color-text-muted;
+	color: $color-text-soft;
 
 	// Post status — set from $post->post_status, so every registered status a
 	// CNS list can show needs a modifier here.
 	&--draft {
 		background: $color-border-subtle;
-		color: $color-text-muted;
+		color: $color-text-soft;
 	}
 
 	&--publish {
-		background: #dff0d8;
-		color: #3a7d44;
+		background: $color-success-surface;
+		color: $color-success-text;
 	}
 
-	&--private {
-		background: #fef3cd;
-		color: #856404;
-	}
-
+	&--private,
 	&--pending {
-		background: #fcf0e4;
-		color: #8a4b12;
+		background: $color-warning-surface;
+		color: $color-warning-text;
+	}
+
+	&--trash {
+		background: $color-danger-surface;
+		color: $color-danger;
 	}
 
 	// Entity kind.
 	&--map {
-		background: #dbeafe;
-		color: #1e40af;
+		background: $color-info-surface;
+		color: $color-info-text;
 	}
 
 	&--master {
-		background: #ede9fe;
-		color: #5b21b6;
+		background: $color-master-surface;
+		color: $color-master-text;
 	}
 
 	&--type {
-		background: #f0fdf4;
-		color: #166534;
+		background: $color-success-surface;
+		color: $color-success-text;
 	}
 
 	// Emphasis — the story editor's "Start" node marker.
 	&--featured {
-		background: #fef3cd;
-		color: #856404;
+		background: $color-warning-surface;
+		color: $color-warning-text;
 	}
 }

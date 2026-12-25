@@ -20,20 +20,31 @@ interface Props {
 	value: number | null;
 	allowedTypes?: string[];
 	icon?: JSX.Element;
+	variant?: 'primary' | 'secondary';
 	onSelect: ( attachment: { id: number; url: string } ) => void;
 	/** Button label. */
 	children: string;
 }
 
 /**
- * A secondary Button that opens the native media modal via
- * @wordpress/media-utils' MediaUpload render prop.
+ * A button that opens the media library: the MediaUpload render prop of
+ * wordpress/media-utils behind a components Button.
+ *
+ * @param {Object}      props
+ * @param {string}      props.title        Title of the media window.
+ * @param {number|null} props.value        Attachment picked now.
+ * @param {string[]}    props.allowedTypes Media types to offer.
+ * @param {Object}      props.icon         Button icon.
+ * @param {string}      props.variant      Look of the button.
+ * @param {Function}    props.onSelect     Receives the attachment.
+ * @param {Object}      props.children     Button text.
  */
 export default function MediaSelectButton( {
 	title,
 	value,
 	allowedTypes,
 	icon,
+	variant = 'secondary',
 	onSelect,
 	children,
 }: Props ) {
@@ -45,7 +56,7 @@ export default function MediaSelectButton( {
 			value={ value ?? undefined }
 			onSelect={ onSelect }
 			render={ ( { open } ) => (
-				<Button variant="secondary" icon={ icon } onClick={ open }>
+				<Button variant={ variant } icon={ icon } onClick={ open }>
 					{ children }
 				</Button>
 			) }

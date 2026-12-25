@@ -5,7 +5,8 @@ import {
 	TextareaControl,
 } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
-import MediaPicker from '../../shared/MediaPicker';
+import ImageField from '../../../../../shared/admin/ImageField';
+import Section from '../../../../../shared/admin/Section';
 import PostSearch from '../../shared/PostSearch';
 import type {
 	InfoboxFormFields,
@@ -22,13 +23,16 @@ import type {
 interface Props< T extends InfoboxFormFields > {
 	formData: T;
 	onChange: ( formData: T ) => void;
+	/** Remark at the end of the section. */
+	note?: string;
 }
 
 export default function InfoboxSection< T extends InfoboxFormFields >( {
 	formData,
 	onChange,
+	note,
 }: Props< T > ) {
-	const isManualIb = formData.infobox_source !== 'post';
+	const isManual = formData.infobox_source !== 'post';
 
 	function set< K extends keyof InfoboxFormFields >(
 		key: K,
@@ -38,161 +42,114 @@ export default function InfoboxSection< T extends InfoboxFormFields >( {
 	}
 
 	return (
-		<section className="clouansp-modal-section">
-			<h3>{ __( 'Infobox', 'clouds-and-spaceships' ) }</h3>
-			<div className="clouansp-grid clouansp-grid__12">
-				<div className="clouansp-grid__group clouansp-grid__span-full">
-					<PostSearch
-						selectedId={ formData.linked_post_id }
-						selectedLabel={ formData.linked_post_label }
-						help={ __(
-							'Optional — links infobox to post.',
+		<Section title={ __( 'Infobox', 'clouds-and-spaceships' ) }>
+			<PostSearch
+				selectedId={ formData.linked_post_id }
+				selectedLabel={ formData.linked_post_label }
+				help={ __(
+					'Optional. Links the infobox to a post.',
+					'clouds-and-spaceships'
+				) }
+				onChange={ ( item ) =>
+					onChange( {
+						...formData,
+						linked_post_id: item ? item.id : 0,
+						linked_post_label: item ? item.title : '',
+					} )
+				}
+			/>
+			{ formData.linked_post_id > 0 && (
+				<CheckboxControl
+					label={ __(
+						'Show the infobox from the post',
+						'clouds-and-spaceships'
+					) }
+					checked={ formData.display_infobox }
+					onChange={ ( v ) => set( 'display_infobox', v ) }
+				/>
+			) }
+			<RadioControl
+				label={ __( 'Drawer content', 'clouds-and-spaceships' ) }
+				selected={ isManual ? 'manual' : 'post' }
+				options={ [
+					{
+						label: __(
+							'From connected post',
+							'clouds-and-spaceships'
+						),
+						value: 'post',
+					},
+					{
+						label: __( 'Manual input', 'clouds-and-spaceships' ),
+						value: 'manual',
+					},
+				] }
+				onChange={ ( value ) =>
+					set( 'infobox_source', value as InfoboxSource )
+				}
+			/>
+			{ isManual ? (
+				<>
+					<TextControl
+						__next40pxDefaultSize
+						label={ __( 'Infobox title', 'clouds-and-spaceships' ) }
+						value={ formData.infobox_title }
+						onChange={ ( v ) => set( 'infobox_title', v ) }
+					/>
+					<TextareaControl
+						label={ __( 'Description', 'clouds-and-spaceships' ) }
+						rows={ 4 }
+						value={ formData.infobox_description }
+						onChange={ ( v ) => set( 'infobox_description', v ) }
+					/>
+					<ImageField
+						imageId={ formData.infobox_image_id }
+						imageUrl={ formData.infobox_image_url }
+						label={ __( 'Image', 'clouds-and-spaceships' ) }
+						title={ __(
+							'Select infobox image',
 							'clouds-and-spaceships'
 						) }
-						onChange={ ( item ) =>
+						onChange={ ( att ) =>
 							onChange( {
 								...formData,
-								linked_post_id: item ? item.id : 0,
-								linked_post_label: item ? item.title : '',
+								infobox_image_id: att ? att.id : 0,
+								infobox_image_url: att ? att.url : '',
 							} )
 						}
 					/>
-				</div>
-				{ formData.linked_post_id ? (
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<CheckboxControl
-							label={ __(
-								'Display infobox',
-								'clouds-and-spaceships'
-							) }
-							help={ __(
-								'Display connected post infobox contents in sidebar drawer.',
-								'clouds-and-spaceships'
-							) }
-							checked={ formData.display_infobox }
-							onChange={ ( v ) => set( 'display_infobox', v ) }
-						/>
-					</div>
-				) : null }
-				<div className="clouansp-grid__group clouansp-grid__span-full">
-					<RadioControl
-						label={ __(
-							'Sidebar Content source',
-							'clouds-and-spaceships'
-						) }
-						selected={ isManualIb ? 'manual' : 'post' }
-						options={ [
-							{
-								label: __(
-									'Manual input',
-									'clouds-and-spaceships'
-								),
-								value: 'manual',
-							},
-							{
-								label: __(
-									'Connected post',
-									'clouds-and-spaceships'
-								),
-								value: 'post',
-							},
-						] }
-						onChange={ ( value ) =>
-							set( 'infobox_source', value as InfoboxSource )
-						}
+				</>
+			) : (
+				<fieldset className="clouansp-check-group">
+					<legend>
+						{ __( 'Show from post', 'clouds-and-spaceships' ) }
+					</legend>
+					<CheckboxControl
+						label={ __( 'Title', 'clouds-and-spaceships' ) }
+						checked={ formData.show_title }
+						onChange={ ( v ) => set( 'show_title', v ) }
 					/>
-				</div>
-				{ isManualIb ? (
-					<>
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<TextControl
-								__next40pxDefaultSize
-								label={ __(
-									'Infobox Title',
-									'clouds-and-spaceships'
-								) }
-								value={ formData.infobox_title }
-								onChange={ ( v ) => set( 'infobox_title', v ) }
-							/>
-						</div>
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<TextareaControl
-								label={ __(
-									'Description',
-									'clouds-and-spaceships'
-								) }
-								rows={ 4 }
-								value={ formData.infobox_description }
-								onChange={ ( v ) =>
-									set( 'infobox_description', v )
-								}
-							/>
-						</div>
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<MediaPicker
-								imageId={ formData.infobox_image_id }
-								imageUrl={ formData.infobox_image_url }
-								label={ __(
-									'Infobox Image',
-									'clouds-and-spaceships'
-								) }
-								title={ __(
-									'Select Infobox Image',
-									'clouds-and-spaceships'
-								) }
-								onChange={ ( att ) =>
-									onChange( {
-										...formData,
-										infobox_image_id: att ? att.id : 0,
-										infobox_image_url: att ? att.url : '',
-									} )
-								}
-							/>
-						</div>
-					</>
-				) : (
-					<>
-						<p className="description clouansp-grid__span-full">
-							{ __(
-								'Title, excerpt, thumbnail. Uncheck to hide.',
-								'clouds-and-spaceships'
-							) }
-						</p>
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<CheckboxControl
-								label={ __( 'Title', 'clouds-and-spaceships' ) }
-								checked={ formData.show_title }
-								onChange={ ( v ) => set( 'show_title', v ) }
-							/>
-						</div>
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<CheckboxControl
-								label={ __(
-									'Excerpt',
-									'clouds-and-spaceships'
-								) }
-								checked={ formData.show_excerpt }
-								onChange={ ( v ) => set( 'show_excerpt', v ) }
-							/>
-						</div>
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<CheckboxControl
-								label={ __(
-									'Thumbnail',
-									'clouds-and-spaceships'
-								) }
-								checked={ formData.show_thumbnail }
-								onChange={ ( v ) => set( 'show_thumbnail', v ) }
-							/>
-						</div>
-					</>
-				) }
-			</div>
-		</section>
+					<CheckboxControl
+						label={ __( 'Excerpt', 'clouds-and-spaceships' ) }
+						checked={ formData.show_excerpt }
+						onChange={ ( v ) => set( 'show_excerpt', v ) }
+					/>
+					<CheckboxControl
+						label={ __( 'Thumbnail', 'clouds-and-spaceships' ) }
+						checked={ formData.show_thumbnail }
+						onChange={ ( v ) => set( 'show_thumbnail', v ) }
+					/>
+				</fieldset>
+			) }
+			{ note && <p className="clouansp-help">{ note }</p> }
+		</Section>
 	);
 }
 
-/** Default infobox form values for an existing item (or null for a new one). */
+/**
+ * Default infobox form values for an existing item (or null for a new one).
+ * @param item
+ */
 export function infoboxFormDefaults(
 	item: {
 		infobox_source?: InfoboxSource;

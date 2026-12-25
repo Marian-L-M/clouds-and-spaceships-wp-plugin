@@ -1,13 +1,9 @@
-import {
-	SelectControl,
-	TextControl,
-	ToggleControl,
-	__experimentalNumberControl as NumberControl,
-} from '@wordpress/components';
+import { SelectControl, TextControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
-import ColorField from '../../../../shared/admin/ColorField';
-import { LABEL_FONTS } from '../shared/labelFonts';
+import Section from '../../../../shared/admin/Section';
 import InfoboxSection, { infoboxFormDefaults } from './shared/InfoboxSection';
+import ShapeLabelSection from './shared/ShapeLabelSection';
+import ShapeStyleFields from './shared/ShapeStyleFields';
 import {
 	AREA_TYPES,
 	AREA_TYPE_DEFAULT,
@@ -27,179 +23,66 @@ interface Props {
 	onShapeTypeChange: ( shapeType: ShapeType ) => void;
 }
 
+// `object_time` stays in the form data as a placeholder for a future timeline.
+// It has no control yet.
 export default function AreaForm( {
 	formData,
 	onChange,
 	onShapeTypeChange,
 }: Props ) {
-	function set< K extends keyof AreaFormData >(
-		key: K,
-		val: AreaFormData[ K ]
-	) {
-		onChange( { ...formData, [ key ]: val } );
+	function update( changes: Partial< AreaFormData > ) {
+		onChange( { ...formData, ...changes } );
 	}
 
 	function handleShapeChange( value: string ) {
 		const st = value as ShapeType;
-		set( 'shape_type', st );
+		update( { shape_type: st } );
 		onShapeTypeChange?.( st );
 	}
 
 	return (
 		<>
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Details', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<TextControl
-							__next40pxDefaultSize
-							label={ __( 'Title', 'clouds-and-spaceships' ) }
-							value={ formData.title }
-							onChange={ ( v ) => set( 'title', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<SelectControl
-							label={ __( 'Type', 'clouds-and-spaceships' ) }
-							value={ formData.type }
-							options={ AREA_TYPES }
-							onChange={ ( v ) => set( 'type', v as AreaType ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<SelectControl
-							label={ __( 'Shape', 'clouds-and-spaceships' ) }
-							value={ formData.shape_type }
-							options={ SHAPE_TYPES }
-							onChange={ handleShapeChange }
-						/>
-					</div>
-					{ /* Oops you found a placeholder for a future functionality. Please keep it commented out. */ }
-					{ /* <div className="clouansp-grid__group">
-						<NumberControl
-							label={ __(
-								'Object Time',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.object_time }
-							step={ 1 }
-							onChange={ ( v ) =>
-								set(
-									'object_time',
-									parseInt( v ?? '', 10 ) || 0
-								)
-							}
-						/>
-					</div> */ }
+			<Section title={ __( 'Details', 'clouds-and-spaceships' ) }>
+				<TextControl
+					__next40pxDefaultSize
+					label={ __( 'Title', 'clouds-and-spaceships' ) }
+					value={ formData.title }
+					onChange={ ( v ) => update( { title: v } ) }
+				/>
+				<div className="clouansp-half">
+					<SelectControl
+						__next40pxDefaultSize
+						label={ __( 'Type', 'clouds-and-spaceships' ) }
+						value={ formData.type }
+						options={ AREA_TYPES }
+						onChange={ ( v ) => update( { type: v as AreaType } ) }
+					/>
 				</div>
-			</section>
+				<div className="clouansp-half">
+					<SelectControl
+						__next40pxDefaultSize
+						label={ __( 'Shape', 'clouds-and-spaceships' ) }
+						value={ formData.shape_type }
+						options={ SHAPE_TYPES }
+						onChange={ handleShapeChange }
+					/>
+				</div>
+			</Section>
 
 			<InfoboxSection formData={ formData } onChange={ onChange } />
 
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Design', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Fill Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_fill }
-							onChange={ ( v ) => set( 'style_fill', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Stroke Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_stroke }
-							onChange={ ( v ) => set( 'style_stroke', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __(
-								'Stroke Width',
-								'clouds-and-spaceships'
-							) }
-							min={ 1 }
-							max={ 10 }
-							step={ 1 }
-							value={ formData.style_stroke_width }
-							onChange={ ( v ) =>
-								set(
-									'style_stroke_width',
-									parseInt( v ?? '', 10 ) || 2
-								)
-							}
-						/>
-					</div>
-				</div>
+			<Section title={ __( 'Design', 'clouds-and-spaceships' ) }>
+				<ShapeStyleFields formData={ formData } onChange={ update } />
+			</Section>
 
-				<h4>{ __( 'Label', 'clouds-and-spaceships' ) }</h4>
-				<p className="description">
-					{ __(
-						'The canvas label uses the Infobox title, falling back to the area’s own title.',
-						'clouds-and-spaceships'
-					) }
-				</p>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<ToggleControl
-							label={ __(
-								'Hide label on canvas',
-								'clouds-and-spaceships'
-							) }
-							checked={ formData.style_label_hidden }
-							onChange={ ( v ) => set( 'style_label_hidden', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<SelectControl
-							label={ __(
-								'Font Family',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_label_font_family }
-							options={ LABEL_FONTS }
-							onChange={ ( v ) =>
-								set( 'style_label_font_family', v )
-							}
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __(
-								'Font Size (px)',
-								'clouds-and-spaceships'
-							) }
-							min={ 6 }
-							max={ 96 }
-							step={ 1 }
-							value={ formData.style_label_font_size }
-							onChange={ ( v ) =>
-								set(
-									'style_label_font_size',
-									parseInt( v ?? '', 10 ) || 12
-								)
-							}
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Font Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_label_color }
-							onChange={ ( v ) => set( 'style_label_color', v ) }
-						/>
-					</div>
-				</div>
-			</section>
+			<ShapeLabelSection
+				formData={ formData }
+				onChange={ update }
+				help={ __(
+					'Shows the infobox title, or the title of the area if there is none.',
+					'clouds-and-spaceships'
+				) }
+			/>
 		</>
 	);
 }

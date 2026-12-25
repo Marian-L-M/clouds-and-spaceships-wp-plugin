@@ -1,37 +1,56 @@
 import { __ } from '@wordpress/i18n';
 import {
-	BaseControl,
 	CheckboxControl,
 	RadioControl,
 	RangeControl,
+	SelectControl,
 	TextControl,
 	ToggleControl,
-	__experimentalNumberControl as NumberControl,
-	Card,
-	CardBody,
-	CardDivider,
-	Tooltip,
-	Flex,
 } from '@wordpress/components';
-import {
-	Icon,
-	chevronRightSmall,
-	chevronLeftSmall,
-	info,
-} from '@wordpress/icons';
 
-// Custom elements
+import { useRef } from '@wordpress/element';
 import ColorField from '../../../../shared/admin/ColorField';
-import MediaPicker from '../shared/MediaPicker';
+import ImageField from '../../../../shared/admin/ImageField';
+import { SidePanel, Stage } from '../../../../shared/admin/ModeLayout';
+import Callout from '../../../../shared/admin/Callout';
+import NumberField from '../../../../shared/admin/NumberField';
+import Section from '../../../../shared/admin/Section';
+import { loadImage } from '../../utils';
+import BaseImageCard from '../BaseImageCard';
 import SettingsCanvas from '../canvases/SettingsCanvas';
 import type { MapSettings } from '../../../types';
 
+const MIN_RATIO = 0.25;
+const MAX_RATIO = 4;
+
+/** Fill in the ratio field; any other value is just as good. */
+const RATIO_PRESETS: [ ratio: number, label: string ][] = [
+	[ 1, __( 'Square (1:1)', 'clouds-and-spaceships' ) ],
+	[ 4 / 3, __( 'Landscape (4:3)', 'clouds-and-spaceships' ) ],
+	[ 3 / 2, __( 'Landscape (3:2)', 'clouds-and-spaceships' ) ],
+	[ 16 / 9, __( 'Widescreen (16:9)', 'clouds-and-spaceships' ) ],
+	[ 2, __( 'Panorama (2:1)', 'clouds-and-spaceships' ) ],
+	[ 3 / 4, __( 'Portrait (3:4)', 'clouds-and-spaceships' ) ],
+	[ 2 / 3, __( 'Portrait (2:3)', 'clouds-and-spaceships' ) ],
+	[ 9 / 16, __( 'Tall (9:16)', 'clouds-and-spaceships' ) ],
+];
+
+/** Exact enough that an image of this ratio fills the canvas. */
+const roundRatio = ( ratio: number ) => Math.round( ratio * 10000 ) / 10000;
+
+// The field works with two decimals: 1.78 is meant to be 16:9.
+const isSameRatio = ( a: number, b: number ) => Math.abs( a - b ) < 0.005;
+
+const BASE_IMAGE_TITLE = __( 'Select base map image', 'clouds-and-spaceships' );
+
 interface Props {
 	settings: MapSettings;
+	/** Whether the map was never saved. */
+	isNew: boolean;
 	onChange: ( updater: ( prev: MapSettings ) => MapSettings ) => void;
 }
 
-export default function SettingsPanel( { settings, onChange }: Props ) {
+export default function SettingsPanel( { settings, isNew, onChange }: Props ) {
 	function set< K extends keyof MapSettings >(
 		key: K,
 		val: MapSettings[ K ]
@@ -39,398 +58,380 @@ export default function SettingsPanel( { settings, onChange }: Props ) {
 		onChange( ( prev ) => ( { ...prev, [ key ]: val } ) );
 	}
 
+	// The canvas of a new map follows its image, until the user picks a ratio.
+	const followsImage = useRef( isNew );
+
+	function setRatio( ratio: number ) {
+		followsImage.current = false;
+		set( 'aspectRatio', ratio );
+	}
+
+	function setBaseImage( image: { id: number; url: string } | null ) {
+		onChange( ( prev ) => ( {
+			...prev,
+			imageId: image ? image.id : 0,
+			imageUrl: image ? image.url : '',
+		} ) );
+		if ( image && followsImage.current ) {
+			void takeOverRatio( image.url );
+		}
+	}
+
+	async function takeOverRatio( url: string ) {
+		const image = await loadImage( url );
+		// SVG files can come without a size.
+		if ( ! image?.naturalWidth || ! image.naturalHeight ) {
+			return;
+		}
+		const ratio = Math.min(
+			MAX_RATIO,
+			Math.max( MIN_RATIO, image.naturalWidth / image.naturalHeight )
+		);
+		// Things can have changed while the image was loading.
+		onChange( ( prev ) =>
+			followsImage.current && prev.imageUrl === url
+				? { ...prev, aspectRatio: roundRatio( ratio ) }
+				: prev
+		);
+	}
+
+	const preset = RATIO_PRESETS.find( ( [ ratio ] ) =>
+		isSameRatio( ratio, settings.aspectRatio )
+	);
+
 	// Either color being set makes this map an override; clearing the toggle
 	// empties both, which is what "follow the global default" is stored as.
 	const overridesZoomColors =
 		settings.zoomMainColor !== '' || settings.zoomAccentColor !== '';
 
 	return (
-		<div
-			className="clouansp-tab-panel clouansp-tab-panel--active"
-			data-panel="settings"
-			role="tabpanel"
-		>
-			<div className="clouansp-settings-layout">
-				<div className="clouansp-settings-form">
-					<div className="clouansp-grid clouansp-grid__24">
-						{ /* Title Input */ }
-						<div className="clouansp-grid__group clouansp-grid__span-3">
-							<TextControl
-								label={ __(
-									'Map Title',
-									'clouds-and-spaceships'
-								) }
-								value={ settings.title }
-								placeholder={ __(
-									'Enter map title…',
-									'clouds-and-spaceships'
-								) }
-								onChange={ ( title ) => set( 'title', title ) }
-							/>
-						</div>
-						{ /*  Map Time Value */ }
-						{ /*  Sneaky sneaky. Map time is a placeholder for a future functionality */ }
-						{ /* <div className="clouansp-grid__group clouansp-grid__span-1">
-							<NumberControl
-								label={ __(
-									'Timeline value',
-									'clouds-and-spaceships'
-								) }
-								value={ settings.time }
-								step={ 1 }
-								spinControls="native"
-								isDragEnabled
-								isShiftStepEnabled
-								shiftStep={ 10 }
-								onChange={ ( value ) =>
-									set(
-										'time',
-										parseInt( value ?? '', 10 ) || 0
-									)
-								}
-							/>
-						</div> */ }
+		<>
+			<SidePanel title={ __( 'Settings', 'clouds-and-spaceships' ) }>
+				<Section title={ __( 'Basics', 'clouds-and-spaceships' ) }>
+					<TextControl
+						__next40pxDefaultSize
+						label={ __( 'Map title', 'clouds-and-spaceships' ) }
+						value={ settings.title }
+						placeholder={ __(
+							'Enter map title…',
+							'clouds-and-spaceships'
+						) }
+						onChange={ ( title ) => set( 'title', title ) }
+					/>
+					{ /* `time` stays in the settings as a placeholder for a future timeline. It has no control yet. */ }
+					<ToggleControl
+						label={ __( 'MasterMap', 'clouds-and-spaceships' ) }
+						help={ __(
+							'Links to child maps instead of holding its own objects, areas and labels.',
+							'clouds-and-spaceships'
+						) }
+						checked={ settings.isMaster }
+						onChange={ ( v ) => set( 'isMaster', v ) }
+					/>
+				</Section>
 
-						{ /* Flags */ }
-						<div className="clouansp-grid__group clouansp-grid__span-4">
-							<Flex gap={ 1 } align="center" justify="start">
-								<ToggleControl
-									label={ __(
-										'MasterMap',
-										'clouds-and-spaceships'
-									) }
-									checked={ settings.isMaster }
-									onChange={ ( v ) => set( 'isMaster', v ) }
-								/>
-								<Tooltip
-									text={ __( 'Relational map that links to other child maps.', 'clouds-and-spaceships' ) }
-									placement="top-end"
-								>
-									<div>
-										<Icon icon={ info } size={ 16 } />
-									</div>
-								</Tooltip>
-							</Flex>
-						</div>
+				<Section title={ __( 'Canvas', 'clouds-and-spaceships' ) }>
+					<SelectControl
+						__next40pxDefaultSize
+						label={ __( 'Aspect ratio', 'clouds-and-spaceships' ) }
+						value={ preset ? String( preset[ 0 ] ) : '' }
+						options={ [
+							...RATIO_PRESETS.map( ( [ ratio, label ] ) => ( {
+								value: String( ratio ),
+								label,
+							} ) ),
+							{
+								value: '',
+								label: __( 'Custom', 'clouds-and-spaceships' ),
+								disabled: true,
+							},
+						] }
+						onChange={ ( v ) =>
+							setRatio( roundRatio( parseFloat( v ) ) )
+						}
+					/>
+					<RangeControl
+						__next40pxDefaultSize
+						label={ __(
+							'Width ÷ height',
+							'clouds-and-spaceships'
+						) }
+						help={ __(
+							'For any other ratio: 1 is square, 1.78 is 16:9, 0.75 is portrait.',
+							'clouds-and-spaceships'
+						) }
+						withInputField
+						isShiftStepEnabled
+						value={ settings.aspectRatio }
+						onChange={ ( v = 1 ) => {
+							// Leaving the field rounds it to two decimals, which
+							// is no reason to change 16:9.
+							if ( ! isSameRatio( v, settings.aspectRatio ) ) {
+								setRatio( v );
+							}
+						} }
+						allowReset
+						resetFallbackValue={ 1.0 }
+						min={ MIN_RATIO }
+						max={ MAX_RATIO }
+						step={ 0.01 }
+					/>
+					<div className="clouansp-half">
+						<NumberField
+							label={ __(
+								'Maximum width',
+								'clouds-and-spaceships'
+							) }
+							unit={ __( 'px', 'clouds-and-spaceships' ) }
+							min={ 100 }
+							step={ 1 }
+							value={ settings.width }
+							onChange={ ( value ) =>
+								set( 'width', parseInt( value, 10 ) || 1000 )
+							}
+						/>
+					</div>
+				</Section>
 
-						{ /* Aspect Ratio */ }
-						<div className="clouansp-grid__group clouansp-grid__span-3">
-							<RangeControl
-								label={ __(
-									'Aspect Ratio',
-									'clouds-and-spaceships'
-								) }
-								help={ __(
-									'Width ÷ Height (1.77 = 16:9, 1.0 = square, 0.75 = portrait)',
-									'clouds-and-spaceships'
-								) }
-								beforeIcon={ chevronLeftSmall }
-								afterIcon={ chevronRightSmall }
-								withInputField
-								isShiftStepEnabled
-								marks={ [
-									{ value: 0, label: '0' },
-									{ value: 1, label: '1' },
-									{ value: 2, label: '2' },
-									{ value: 3, label: '3' },
-									{ value: 4, label: '4' },
-								] }
-								value={ settings.aspectRatio }
-								onChange={ ( v ) =>
-									set( 'aspectRatio', v ?? 1 )
-								}
-								allowReset
-								resetFallbackValue={ 1.0 }
-								min={ 0.25 }
-								max={ 4 }
-								step={ 0.01 }
-							/>
-						</div>
+				<Section
+					title={ __( 'Base map image', 'clouds-and-spaceships' ) }
+				>
+					<ImageField
+						imageId={ settings.imageId }
+						imageUrl={ settings.imageUrl }
+						title={ BASE_IMAGE_TITLE }
+						onChange={ setBaseImage }
+					/>
+					<RangeControl
+						__next40pxDefaultSize
+						label={ __( 'Width', 'clouds-and-spaceships' ) }
+						help={ __(
+							'1 = full canvas width. The height follows the image.',
+							'clouds-and-spaceships'
+						) }
+						min={ 0.1 }
+						max={ 2 }
+						step={ 0.01 }
+						withInputField
+						value={ settings.imageW }
+						onChange={ ( v ) => set( 'imageW', v ?? 1 ) }
+					/>
+					<RangeControl
+						__next40pxDefaultSize
+						label={ __(
+							'Horizontal offset',
+							'clouds-and-spaceships'
+						) }
+						min={ 0 }
+						max={ 1 }
+						step={ 0.01 }
+						withInputField
+						value={ settings.imageX }
+						onChange={ ( v ) => set( 'imageX', v ?? 0 ) }
+					/>
+					<RangeControl
+						__next40pxDefaultSize
+						label={ __(
+							'Vertical offset',
+							'clouds-and-spaceships'
+						) }
+						min={ 0 }
+						max={ 1 }
+						step={ 0.01 }
+						withInputField
+						value={ settings.imageY }
+						onChange={ ( v ) => set( 'imageY', v ?? 0 ) }
+					/>
+				</Section>
 
-						{ /*  Canvas max width input */ }
-						<div className="clouansp-grid__group clouansp-grid__span-1">
-							<NumberControl
-								label={ __(
-									'Max Width',
-									'clouds-and-spaceships'
-								) }
-								min={ 100 }
-								step={ 1 }
-								value={ settings.width }
-								onChange={ ( value ) =>
-									set(
-										'width',
-										parseInt( value ?? '', 10 ) || 1000
-									)
-								}
-							/>
-						</div>
+				<Section title={ __( 'Background', 'clouds-and-spaceships' ) }>
+					<RadioControl
+						label={ __( 'Background', 'clouds-and-spaceships' ) }
+						hideLabelFromVision
+						selected={ settings.bgType }
+						options={ [
+							{
+								label: __( 'Color', 'clouds-and-spaceships' ),
+								value: 'color',
+							},
+							{
+								label: __( 'Image', 'clouds-and-spaceships' ),
+								value: 'image',
+							},
+						] }
+						onChange={ ( v ) =>
+							set( 'bgType', v as MapSettings[ 'bgType' ] )
+						}
+					/>
+					{ settings.bgType === 'color' && (
+						<ColorField
+							label={ __(
+								'Background color',
+								'clouds-and-spaceships'
+							) }
+							value={ settings.bgColor }
+							onChange={ ( v ) => set( 'bgColor', v ) }
+						/>
+					) }
+					{ settings.bgType === 'image' && (
+						<ImageField
+							imageId={ settings.bgImageId }
+							imageUrl={ settings.bgImageUrl }
+							title={ __(
+								'Select background image',
+								'clouds-and-spaceships'
+							) }
+							onChange={ ( att ) =>
+								onChange( ( prev ) => ( {
+									...prev,
+									bgImageId: att ? att.id : 0,
+									bgImageUrl: att ? att.url : '',
+								} ) )
+							}
+						/>
+					) }
+				</Section>
 
-						{ /* Base map image */ }
-						<div className="clouansp-grid__group clouansp-grid__span-2">
-							<MediaPicker
-								imageId={ settings.imageId }
-								imageUrl={ settings.imageUrl }
-								label={ __(
-									'Base Map Image',
-									'clouds-and-spaceships'
-								) }
-								title={ __(
-									'Select Base Map Image',
-									'clouds-and-spaceships'
-								) }
-								onChange={ ( att ) =>
-									onChange( ( prev ) => ( {
-										...prev,
-										imageId: att ? att.id : 0,
-										imageUrl: att ? att.url : '',
-									} ) )
-								}
-							/>
-						</div>
+				<Section title={ __( 'Thumbnail', 'clouds-and-spaceships' ) }>
+					<ImageField
+						imageId={ settings.thumbnailId ?? 0 }
+						imageUrl={ settings.thumbnailUrl }
+						title={ __(
+							'Select map thumbnail',
+							'clouds-and-spaceships'
+						) }
+						onChange={ ( att ) =>
+							onChange( ( prev ) => ( {
+								...prev,
+								thumbnailId: att ? att.id : null,
+								thumbnailUrl: att ? att.url : '',
+							} ) )
+						}
+					/>
+				</Section>
 
-						{ /* Image placement */ }
-						<div className="clouansp-grid__group clouansp-grid__span-2">
-							<Card className="clouansp-image-scale-positioning">
-								<CardBody>
-									<RangeControl
-										label={ __(
-											'Image Width',
-											'clouds-and-spaceships'
-										) }
-										help={ __(
-											'1.0 = full canvas width. Height follows the image ratio.',
-											'clouds-and-spaceships'
-										) }
-										min={ 0.1 }
-										max={ 2 }
-										step={ 0.01 }
-										withInputField
-										value={ settings.imageW }
-										onChange={ ( v ) =>
-											set( 'imageW', v ?? 1 )
-										}
-									/>
-								</CardBody>
-								<CardDivider />
-								<CardBody>
-									<RangeControl
-										label={ __(
-											'Image Y offset',
-											'clouds-and-spaceships'
-										) }
-										min={ 0 }
-										max={ 1 }
-										step={ 0.01 }
-										withInputField
-										value={ settings.imageY }
-										onChange={ ( v ) =>
-											set( 'imageY', v ?? 0 )
-										}
-									/>
-								</CardBody>
-								<CardDivider />
-								<CardBody>
-									<RangeControl
-										label={ __(
-											'Image X offset',
-											'clouds-and-spaceships'
-										) }
-										min={ 0 }
-										max={ 1 }
-										step={ 0.01 }
-										withInputField
-										value={ settings.imageX }
-										onChange={ ( v ) =>
-											set( 'imageX', v ?? 0 )
-										}
-									/>
-								</CardBody>
-							</Card>
-						</div>
-
-						{ /* Thumbnail */ }
-						<div className="clouansp-grid__group clouansp-grid__span-2">
-							<MediaPicker
-								imageId={ settings.thumbnailId ?? 0 }
-								imageUrl={ settings.thumbnailUrl }
-								label={ __(
-									'Thumbnail',
-									'clouds-and-spaceships'
-								) }
-								title={ __(
-									'Select Map Thumbnail',
-									'clouds-and-spaceships'
-								) }
-								onChange={ ( att ) =>
-									onChange( ( prev ) => ( {
-										...prev,
-										thumbnailId: att ? att.id : null,
-										thumbnailUrl: att ? att.url : '',
-									} ) )
-								}
-							/>
-						</div>
-						{ /* Map Background */ }
-						<div className="clouansp-grid__group clouansp-grid__span-2">
-							<RadioControl
-								label={ __(
-									'Map Background',
-									'clouds-and-spaceships'
-								) }
-								selected={ settings.bgType }
-								options={ [
-									{
-										label: __(
-											'Color',
-											'clouds-and-spaceships'
-										),
-										value: 'color',
-									},
-									{
-										label: __(
-											'Image',
-											'clouds-and-spaceships'
-										),
-										value: 'image',
-									},
-								] }
-								onChange={ ( v ) =>
-									set(
-										'bgType',
-										v as MapSettings[ 'bgType' ]
-									)
-								}
-							/>
-							{ settings.bgType === 'color' && (
+				<Section
+					title={ __( 'Map controls', 'clouds-and-spaceships' ) }
+				>
+					<ToggleControl
+						label={ __(
+							'Use custom button colors',
+							'clouds-and-spaceships'
+						) }
+						help={ __(
+							'Off: the buttons use the colors from the Maps settings or your theme.',
+							'clouds-and-spaceships'
+						) }
+						checked={ overridesZoomColors }
+						onChange={ ( on ) =>
+							onChange( ( prev ) => ( {
+								...prev,
+								zoomMainColor: on
+									? prev.zoomMainColor || '#2271b1'
+									: '',
+								zoomAccentColor: on
+									? prev.zoomAccentColor || '#ffffff'
+									: '',
+							} ) )
+						}
+					/>
+					{ overridesZoomColors && (
+						<>
+							<div className="clouansp-half">
 								<ColorField
 									label={ __(
-										'Background Color',
+										'Button',
 										'clouds-and-spaceships'
 									) }
-									value={ settings.bgColor }
-									onChange={ ( v ) => set( 'bgColor', v ) }
-								/>
-							) }
-							{ settings.bgType === 'image' && (
-								<MediaPicker
-									imageId={ settings.bgImageId }
-									imageUrl={ settings.bgImageUrl }
-									title={ __(
-										'Select Background Image',
-										'clouds-and-spaceships'
-									) }
-									onChange={ ( att ) =>
-										onChange( ( prev ) => ( {
-											...prev,
-											bgImageId: att ? att.id : 0,
-											bgImageUrl: att ? att.url : '',
-										} ) )
-									}
-								/>
-							) }
-						</div>
-
-						{ /* Zoom controls */ }
-						<div
-							className="clouansp-grid__group clouansp-grid__span-full"
-							style={ { marginBottom: '8px' } }
-						>
-							<ToggleControl
-								label={ __(
-									'Set custom controls color',
-									'clouds-and-spaceships'
-								) }
-								help={ __(
-									'Uses theme or plugin colors by default.',
-									'clouds-and-spaceships'
-								) }
-								checked={ overridesZoomColors }
-								onChange={ ( on ) =>
-									onChange( ( prev ) => ( {
-										...prev,
-										zoomMainColor: on
-											? prev.zoomMainColor || '#2271b1'
-											: '',
-										zoomAccentColor: on
-											? prev.zoomAccentColor || '#ffffff'
-											: '',
-									} ) )
-								}
-							/>
-							{ overridesZoomColors && (
-								<Flex gap={ 2 } justify="start" wrap>
-									<ColorField
-										label={ __(
-											'Control Main Color',
-											'clouds-and-spaceships'
-										) }
-										value={ settings.zoomMainColor }
-										onChange={ ( v ) =>
-											set( 'zoomMainColor', v )
-										}
-									/>
-									<ColorField
-										label={ __(
-											'Control Accent Color',
-											'clouds-and-spaceships'
-										) }
-										value={ settings.zoomAccentColor }
-										onChange={ ( v ) =>
-											set( 'zoomAccentColor', v )
-										}
-									/>
-								</Flex>
-							) }
-						</div>
-						<div
-							className="clouansp-grid__group clouansp-grid__span-full"
-							style={ { marginBottom: '8px' } }
-						>
-							<BaseControl
-								id="clouansp-map-layers"
-								label={ __(
-									'Frontend layers',
-									'clouds-and-spaceships'
-								) }
-								help={ __(
-									'Which layers the map shows to visitors. Visitors can toggle them again on the map itself; this sets where they start.',
-									'clouds-and-spaceships'
-								) }
-							>
-								<CheckboxControl
-									label={ __(
-										'Show areas',
-										'clouds-and-spaceships'
-									) }
-									checked={ settings.showAreas }
-									onChange={ ( v ) => set( 'showAreas', v ) }
-								/>
-								<CheckboxControl
-									label={ __(
-										'Show objects',
-										'clouds-and-spaceships'
-									) }
-									checked={ settings.showObjects }
+									value={ settings.zoomMainColor }
 									onChange={ ( v ) =>
-										set( 'showObjects', v )
+										set( 'zoomMainColor', v )
 									}
 								/>
-								<CheckboxControl
+							</div>
+							<div className="clouansp-half">
+								<ColorField
 									label={ __(
-										'Show labels',
+										'Icon',
 										'clouds-and-spaceships'
 									) }
-									checked={ settings.showLabels }
-									onChange={ ( v ) => set( 'showLabels', v ) }
+									value={ settings.zoomAccentColor }
+									onChange={ ( v ) =>
+										set( 'zoomAccentColor', v )
+									}
 								/>
-							</BaseControl>
-						</div>
-					</div>
-				</div>
+							</div>
+						</>
+					) }
+				</Section>
 
-				<SettingsCanvas settings={ settings } />
-			</div>
-		</div>
+				<Section
+					title={ __(
+						'Layers shown to visitors',
+						'clouds-and-spaceships'
+					) }
+				>
+					<CheckboxControl
+						label={ __( 'Areas', 'clouds-and-spaceships' ) }
+						checked={ settings.showAreas }
+						onChange={ ( v ) => set( 'showAreas', v ) }
+					/>
+					<CheckboxControl
+						label={ __( 'Objects', 'clouds-and-spaceships' ) }
+						checked={ settings.showObjects }
+						onChange={ ( v ) => set( 'showObjects', v ) }
+					/>
+					<CheckboxControl
+						label={ __( 'Labels', 'clouds-and-spaceships' ) }
+						checked={ settings.showLabels }
+						onChange={ ( v ) => set( 'showLabels', v ) }
+					/>
+					<p className="clouansp-help">
+						{ __(
+							'Sets the starting state. Visitors can switch layers on the map.',
+							'clouds-and-spaceships'
+						) }
+					</p>
+				</Section>
+				{ isNew && (
+					<div className="clouansp-panel__note">
+						<Callout tone="info">
+							{ __(
+								'Save the map once to add objects, areas, labels and stories.',
+								'clouds-and-spaceships'
+							) }
+						</Callout>
+					</div>
+				) }
+			</SidePanel>
+
+			<Stage
+				hintIcon="info"
+				hint={
+					isNew
+						? __(
+								'Next: add a base image, then save the map to unlock the other modes.',
+								'clouds-and-spaceships'
+						  )
+						: __(
+								'Live preview of the empty map. Visitors see the changes once you save the map.',
+								'clouds-and-spaceships'
+						  )
+				}
+			>
+				<SettingsCanvas
+					settings={ settings }
+					overlay={
+						isNew &&
+						! settings.imageId && (
+							<BaseImageCard
+								title={ BASE_IMAGE_TITLE }
+								onSelect={ setBaseImage }
+							/>
+						)
+					}
+				/>
+			</Stage>
+		</>
 	);
 }

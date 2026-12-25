@@ -1,31 +1,256 @@
 @use "../shared/scss/tokens" as *;
 @use "../shared/scss/badges";
+@use "../shared/scss/callout";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The CNS settings screen.
 // One layout language for every tab — Info, Wiki, Glossary, Maps, Icons,
-// Stories, Substories. It ships as its own bundle so a list tab does not pull
-// the map/story editor CSS just to draw a table.
+// Stories, Substories, Import / Export. It ships as its own bundle so a list
+// tab does not pull the map/story editor CSS just to draw a table.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// The rule compares unrelated components that share an element name, such as
+// "th" or ".dashicons". Within a component the order here is deliberate.
+// stylelint-disable no-descending-specificity
+
+$gap:          $space-10;
+$page-padding: fluid(16px, 24px);
+$card-padding: fluid(16px, 24px);
+
+// ── Header band ──────────────────────────────────────────────────────────────
+// Runs edge to edge. The negative margins undo the space core puts around
+// .wrap: 22px at the start, 20px at the end, 10px above, less on small screens.
+
+.clouansp-admin-header {
+	display: flex;
+	align-items: stretch;
+	gap: fluid(12px, 32px);
+	min-height: 56px;
+	margin-block: -10px 0;
+	margin-inline: -22px -20px;
+	padding-inline: $page-padding;
+	border-block-end: 1px solid $color-border;
+	background: $color-surface;
+
+	@media (max-width: 782px) {
+		margin-inline: -10px -12px;
+	}
+
+	&__brand {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: 10px;
+		font-size: fluid(14px, 15px);
+		font-weight: 600;
+		color: $color-text;
+	}
+
+	&__mark {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border-radius: $radius-full;
+		background: $color-accent;
+		color: $color-text-inverse;
+	}
+
+	&__nav {
+		flex: 1;
+		min-width: 0;
+	}
+
+	&__tabs {
+		display: flex;
+		height: 100%;
+		// Safety net for long translations.
+		overflow-x: auto;
+		scrollbar-width: thin;
+
+		@media (max-width: #{$bp-compact - 1px}) {
+			display: none;
+		}
+	}
+
+	&__tab {
+		display: flex;
+		align-items: center;
+		gap: $space-05;
+		padding-inline: fluid(8px, 12px);
+		border-block: 3px solid transparent;
+		font-size: fluid(12px, 13px);
+		white-space: nowrap;
+		color: $color-text-soft;
+		text-decoration: none;
+
+		.dashicons {
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
+
+			@media (max-width: 1279px) {
+				display: none;
+			}
+		}
+
+		&:hover,
+		&:focus {
+			color: $color-accent;
+		}
+
+		&:focus-visible {
+			box-shadow: none;
+
+			@include focus-ring(-3px);
+		}
+
+		&[aria-current] {
+			border-block-end-color: $color-accent;
+			font-weight: 600;
+			color: $color-text;
+
+			.dashicons {
+				color: $color-accent;
+			}
+		}
+	}
+
+	&__menu {
+		display: none;
+		height: 100%;
+
+		@media (max-width: #{$bp-compact - 1px}) {
+			display: flex;
+			align-items: center;
+			justify-content: flex-end;
+		}
+	}
+}
+
+// ── Dropdown menu ────────────────────────────────────────────────────────────
+// A <details> element, so it opens without JavaScript. index.ts adds closing on
+// Escape and on a click outside.
+
+.clouansp-menu {
+	position: relative;
+
+	> summary {
+		display: inline-flex;
+		align-items: center;
+		gap: $space-02;
+		padding: $space-05 $space-07;
+		border: 1px solid $color-border-control;
+		border-radius: $radius;
+		background: $color-surface;
+		font-weight: 500;
+		color: $color-text;
+		cursor: pointer;
+		list-style: none;
+
+		&::-webkit-details-marker {
+			display: none;
+		}
+
+		&:focus-visible {
+
+			@include focus-ring;
+		}
+
+		.dashicons {
+			width: 16px;
+			height: 16px;
+			font-size: 16px;
+		}
+	}
+
+	&[open] > summary {
+		border-color: $color-accent;
+	}
+
+	&__panel {
+		position: absolute;
+		inset-block-start: calc(100% + #{$space-02});
+		inset-inline-end: 0;
+		z-index: 20;
+		box-sizing: border-box;
+		min-width: 216px;
+		max-width: min(320px, calc(100vw - 32px));
+		max-height: 60vh;
+		padding: $space-05;
+		overflow-y: auto;
+		border: 1px solid $color-border;
+		border-radius: $radius-float;
+		background: $color-surface;
+		box-shadow: $shadow-float;
+	}
+
+	&__item {
+		display: flex;
+		align-items: center;
+		gap: $space-05;
+		padding: $space-05;
+		border-radius: $radius;
+		color: $color-text;
+		text-decoration: none;
+
+		.dashicons {
+			flex-shrink: 0;
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
+			color: $color-text-muted;
+		}
+
+		&:hover,
+		&:focus {
+			background: $color-surface-subtle;
+			color: $color-accent;
+		}
+
+		&:focus-visible {
+			box-shadow: none;
+
+			@include focus-ring(-2px);
+		}
+
+		&[aria-current] {
+			background: $color-surface-selected;
+			font-weight: 600;
+		}
+	}
+}
+
 // ── Page shell ───────────────────────────────────────────────────────────────
+
+.clouansp-admin__content {
+	margin-inline: -22px -20px;
+	padding: $page-padding;
+
+	@media (max-width: 782px) {
+		margin-inline: -10px -12px;
+	}
+}
 
 .clouansp-settings-page {
 	display: flex;
 	flex-direction: column;
-	gap: $space-10;
-	padding: $space-10;
+	gap: $gap;
 
 	&__header {
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
+		justify-content: space-between;
 		flex-wrap: wrap;
-		gap: 12px;
+		gap: $space-07;
 
 		h1 {
-			padding: 0;
 			margin: 0;
+			padding: 0;
+			font-size: fluid(18px, 20px);
+			font-weight: 600;
+			line-height: 28px;
+			color: $color-text;
 		}
 	}
 
@@ -33,110 +258,910 @@
 	&__actions {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: $space-05;
 	}
 
-	// Intro copy directly under a header.
+	// Intro copy directly under the title.
 	&__intro {
-		margin: 0;
+		margin: $space-02 0 0;
 		max-width: $measure;
 		color: $color-text-muted;
 	}
-}
 
-// ── Card ─────────────────────────────────────────────────────────────────────
-// The default container for a group of settings or a list. Danger Zone below is
-// the same box with a red top edge.
-
-.clouansp-settings-card {
-	padding: 20px 24px;
-	border: 1px solid $color-border;
-	background: $color-surface;
-
-	> h2 {
-		font-size: 1.5em;
-		font-weight: 600;
-		margin: 0 0 0.4em;
-		color: $color-text;
+	// Core's script moves every notice to just below this line. The line itself
+	// takes no space, so the flex gap in front of it goes away again.
+	> .wp-header-end {
+		width: 100%;
+		margin-block: calc(-2px - #{$gap}) 0;
 	}
 
-	> h2:not(:last-child) + .description {
-		margin: 0 0 12px;
-		max-width: $measure;
+	> .notice,
+	> .updated,
+	> .error {
+		margin: 0;
 	}
 
-	.form-table {
-		margin-top: 0;
-	}
-
-	.form-table:first-of-type th,
-	.form-table:first-of-type td {
-		padding-top: 12px;
-	}
-}
-
-// "View archive ↗" links sitting next to a section or row heading.
-.clouansp-settings-link {
-	display: block;
-	font-size: 12px;
-	font-weight: 400;
-}
-
-// ── Toolbar ──────────────────────────────────────────────────────────────────
-// Search, per-page and result count above a list. Replaces
-// .clouansp-maps-overview__toolbar, which the story views used under the map's name.
-
-.clouansp-settings-toolbar {
-	form {
-		display: flex;
+	.button {
+		display: inline-flex;
 		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 12px;
+		gap: 6px;
 
-		select,
-		input {
-			width: fit-content;
+		.dashicons {
+			width: 18px;
+			height: 18px;
+			font-size: 18px;
+			line-height: 1;
+		}
+
+		&.button-compact .dashicons {
+			line-height: 1;
 		}
 	}
 
-	// A label paired with its control.
-	&__group {
-		display: flex;
-		align-items: center;
-		gap: 6px;
+	// A button that reads as a link, for the least important action of a row.
+	.clouansp-button--quiet:not(:hover, :focus) {
+		border-color: transparent;
+	}
+}
+
+// Settings beside a narrower column.
+.clouansp-columns {
+	display: grid;
+	grid-template-columns: minmax(0, 800fr) minmax(300px, 416fr);
+	gap: $gap;
+
+	&--narrow-side {
+		grid-template-columns: minmax(0, 832fr) minmax(280px, 384fr);
 	}
 
-	&__clear {
+	&__main,
+	&__side,
+	&__end {
+		display: flex;
+		flex-direction: column;
+		gap: $gap;
+		min-width: 0;
+	}
+
+	// The danger zone (__end) comes last in the source, but sits at the bottom
+	// of the wide column, beside the end of the narrow one.
+	&--with-end {
+		grid-template-rows: auto 1fr;
+	}
+
+	&--with-end &__side {
+		grid-row: span 2;
+	}
+
+	@media (max-width: #{$bp-compact - 1px}) {
+		grid-template: none / minmax(0, 1fr);
+
+		&--with-end &__side {
+			grid-row: auto;
+		}
+	}
+}
+
+.clouansp-settings-form {
+	display: flex;
+	flex-direction: column;
+	gap: $gap;
+	margin: 0;
+}
+
+// ── Cards ────────────────────────────────────────────────────────────────────
+// The default container for a group of settings. The danger zone is the same
+// box in red: settings that destroy something.
+
+.clouansp-settings-card,
+.clouansp-danger-zone,
+.clouansp-save-bar {
+	box-sizing: border-box;
+	padding: $card-padding;
+	border: 1px solid $color-border;
+	border-radius: $radius;
+	background: $color-surface;
+}
+
+.clouansp-settings-card,
+.clouansp-danger-zone {
+
+	> h2 {
+		margin: 0;
+		font-size: fluid(14px, 15px);
+		font-weight: 600;
+		line-height: 20px;
+		color: $color-text;
+	}
+
+	> h2 + .description {
+		margin: $space-02 0 0;
+	}
+
+	> p {
+		max-width: $measure;
+		margin: $space-07 0 0;
+	}
+
+	> .button {
+		margin-block-start: $space-10;
+	}
+}
+
+.clouansp-danger-zone {
+	border-color: $color-danger;
+
+	> h2 {
+		color: $color-danger;
+	}
+
+	> .clouansp-check {
+		margin-block-start: $space-07;
+	}
+}
+
+.clouansp-save-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: $space-05;
+	padding-block: $space-07;
+
+	&__status {
+		flex: 1 1 6rem;
+		margin: 0;
 		color: $color-text-muted;
+	}
+
+	&__discard[hidden] {
+		display: none;
+	}
+
+	// While something is unsaved, the bar stays in view. It keeps its place at
+	// the end of the form, so it never covers the last field or the footer.
+	&.is-unsaved {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: 10;
+		box-shadow: $shadow-float;
+
+		// Too little height left, for example above an on-screen keyboard.
+		@media (max-height: 480px) {
+			position: static;
+			box-shadow: none;
+		}
+	}
+}
+
+// Fields reached with the keyboard stop above the bar, not behind it.
+html:has(.clouansp-save-bar.is-unsaved) {
+	scroll-padding-block-end: 9rem;
+}
+
+// ── Setting rows ─────────────────────────────────────────────────────────────
+// Core's .form-table, with the label on the left, the control on the right and
+// a line above each row.
+
+.clouansp-settings-card .form-table {
+	margin-block-start: $space-10;
+
+	tr {
+		border-block-start: 1px solid $color-border;
+	}
+
+	th,
+	td {
+		padding-block: $space-10;
 		font-size: 13px;
+		line-height: 20px;
+		vertical-align: top;
+	}
+
+	tr:last-child th,
+	tr:last-child td {
+		padding-block-end: 0;
+	}
+
+	th {
+		box-sizing: border-box;
+		width: fluid(170px, 220px);
+		padding-inline: 0 $space-15;
+		font-weight: 600;
+		color: $color-text;
+
+		label {
+			font-weight: inherit;
+		}
+	}
+
+	td {
+		padding-inline: 0;
+
+		> :first-child {
+			margin-block-start: 0;
+		}
+	}
+
+	.description {
+		margin: $space-02 0 0;
+		font-size: 12px;
+		font-weight: 400;
+		line-height: 16px;
+		color: $color-text-muted;
+	}
+
+	td > p:not(.description) {
+		font-size: 13px;
+	}
+
+	.large-text {
+		width: 100%;
+		margin: 0;
+	}
+
+	.small-text {
+		width: fluid(80px, 96px);
+		margin: 0;
+	}
+
+	@media (max-width: 782px) {
+
+		th {
+			width: 100%;
+			padding-block-end: $space-05;
+			padding-inline-end: 0;
+		}
+
+		tr:last-child th {
+			padding-block-end: $space-05;
+		}
+
+		td {
+			padding-block-start: 0;
+		}
+	}
+}
+
+.clouansp-settings-form > .clouansp-settings-card .form-table th {
+
+	@media (min-width: 783px) {
+		width: fluid(200px, 268px);
+	}
+}
+
+// Short fields side by side, each with its own small label.
+.clouansp-settings-card .clouansp-field-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: $space-07;
+
+	> label,
+	> div {
+		display: grid;
+		align-content: start;
+		gap: $space-02;
+	}
+
+	> label > span,
+	> div > label:first-child {
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 16px;
+		color: $color-text;
+	}
+}
+
+// ── Checkbox and toggle ──────────────────────────────────────────────────────
+// Both are native checkboxes. The toggle only changes how one is drawn.
+
+.clouansp-check {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: $space-05;
+	align-items: start;
+
+	+ .clouansp-check {
+		margin-block-start: 10px;
+	}
+
+	> input[type="checkbox"] {
+		margin: 2px 0 0;
+	}
+
+	> label {
+		line-height: 20px;
+		color: $color-text;
+	}
+
+	.clouansp-check__help {
+		grid-column: 2;
+		max-width: $measure;
+		margin: 2px 0 0;
+		font-size: 12px;
+		line-height: 16px;
+		color: $color-text-muted;
+	}
+}
+
+.clouansp-check--toggle > input[type="checkbox"] {
+	appearance: none;
+	position: relative;
+	box-sizing: border-box;
+	width: 32px;
+	min-width: 32px;
+	height: 18px;
+	margin-block-start: 1px;
+	border: 1px solid $color-text;
+	border-radius: $radius-full;
+	background: $color-surface;
+	transition: background-color 0.1s, border-color 0.1s;
+
+	&::before {
+		content: "";
+		position: absolute;
+		inset-block-start: 2px;
+		inset-inline-start: 2px;
+		width: 12px;
+		height: 12px;
+		margin: 0;
+		border-radius: $radius-full;
+		background: $color-text;
+		transition: inset-inline-start 0.1s;
+	}
+
+	&:checked {
+		border-color: $color-accent;
+		background: $color-accent;
+
+		&::before {
+			content: "";
+			inset-inline-start: 16px;
+			width: 12px;
+			height: 12px;
+			margin: 0;
+			background: $color-text-inverse;
+		}
+	}
+
+	&:focus-visible {
+		box-shadow: none;
+
+		@include focus-ring;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+
+		&,
+		&::before {
+			transition: none;
+		}
+	}
+
+	// Forced colors drop backgrounds, and with them both the knob and the state.
+	@media (forced-colors: active) {
+
+		&::before {
+			background: CanvasText;
+		}
+
+		&:checked {
+			background: Highlight;
+			forced-color-adjust: none;
+
+			&::before {
+				background: HighlightText;
+			}
+		}
+	}
+}
+
+// ── Color field ──────────────────────────────────────────────────────────────
+// A native color input drawn as a text field: round swatch, then the hex value.
+
+.clouansp-color {
+	display: grid;
+	gap: $space-05;
+	justify-items: start;
+
+	&__box {
+		position: relative;
+		display: block;
+		width: 140px;
+	}
+
+	&__box > input[type="color"] {
+		appearance: none;
+		box-sizing: border-box;
+		width: 100%;
+		height: 36px;
+		margin: 0;
+		padding: 0 $space-05;
+		border: 1px solid $color-border-control;
+		border-radius: $radius;
+		background: $color-surface;
+		cursor: pointer;
+
+		&::-webkit-color-swatch-wrapper {
+			display: flex;
+			align-items: center;
+			padding: 0;
+		}
+
+		&::-webkit-color-swatch {
+			flex: none;
+			width: 18px;
+			height: 18px;
+			border: 1px solid $color-border;
+			border-radius: $radius-full;
+		}
+
+		&::-moz-color-swatch {
+			width: 18px;
+			height: 18px;
+			border: 1px solid $color-border;
+			border-radius: $radius-full;
+		}
+
+		&:focus-visible {
+
+			@include focus-ring(-1px);
+		}
+
+		&:disabled {
+			border-color: $color-border;
+			cursor: default;
+		}
+
+		&:disabled + .clouansp-color__value {
+			color: $color-text-muted;
+		}
+	}
+
+	&__value {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: 34px;
+		display: flex;
+		align-items: center;
+		// Clicks belong to the input underneath.
+		pointer-events: none;
+		color: $color-text;
+	}
+
+	&__default {
+		font-size: 12px;
+		color: $color-text;
+	}
+}
+
+// A narrow table of color rows: the label gives way, the control does not.
+.clouansp-settings-card .clouansp-color-table {
+	display: block;
+
+	tbody,
+	tr {
+		display: flex;
+		flex-direction: column;
+	}
+
+	tr {
+		flex-flow: row wrap;
+		gap: $space-05 $space-10;
+		padding-block: $space-07;
+
+		&:last-child {
+			padding-block-end: 0;
+		}
+	}
+
+	th,
+	td {
+		display: block;
+		padding: 0;
+	}
+
+	th {
+		flex: 1 1 96px;
+		width: auto;
+	}
+
+	td {
+		flex: 0 0 140px;
+		margin: 0;
+	}
+}
+
+.clouansp-settings-card > .clouansp-reset-colors {
+	margin-block-start: $space-07;
+
+	&[hidden] {
+		display: none;
+	}
+}
+
+// ── Previews ─────────────────────────────────────────────────────────────────
+// Show the colors of a card the way the public pages do. The custom properties
+// have the same names as there and are set inline; see settings-form.ts.
+
+.clouansp-preview-label {
+	display: block;
+	margin: $space-10 0 $space-05;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 16px;
+	color: $color-text-soft;
+}
+
+.clouansp-preview {
+	margin: 0;
+
+	// Like src/blocks/infobox and src/blocks/infobox-group.
+	&--infobox {
+		display: grid;
+		gap: $space-07;
+		padding: $space-07;
+		border: 1px solid $color-border;
+		background: var(--clouansp-wiki-infobox-bg, #{$color-surface});
+		color: var(--clouansp-wiki-infobox-text, #{$color-text});
+
+		p {
+			margin: 0;
+			font-size: 13px;
+			line-height: 20px;
+		}
+
+		.clouansp-preview__title {
+			padding: $space-02 $space-10;
+			background: var(--clouansp-wiki-infobox-title-bg, #{$color-border});
+			font-weight: 700;
+			text-align: center;
+			color: var(--clouansp-wiki-infobox-title-text, inherit);
+		}
+
+		.clouansp-preview__row {
+			display: grid;
+			grid-template-columns: 2fr 3fr;
+			gap: $space-07;
+		}
+	}
+
+	&__group {
+		display: grid;
+		gap: $space-07;
+		padding-block-end: $space-07;
+		background: var(--clouansp-wiki-infobox-accent, #{$color-border-subtle});
+
+		.clouansp-preview__row {
+			padding-inline: $space-10;
+		}
+	}
+
+	// The term itself is styled by assets/css/glossary-term.css. Here its
+	// tooltip is always open.
+	&--term {
+		box-sizing: border-box;
+		padding: 4rem $space-10 $space-10;
+		border: 1px solid $color-border;
+		background: $color-surface-subtle;
+		font-size: 13px;
+		line-height: 20px;
+		text-align: center;
+		color: $color-text;
+
+		.clouansp-glossary-term[data-clouansp-tooltip]::before,
+		.clouansp-glossary-term[data-clouansp-tooltip]::after {
+			opacity: 1;
+			visibility: visible;
+		}
+	}
+
+	// Like .clouansp-map-zoom__btn in src/blocks/map.
+	&--zoom {
+		display: flex;
+		gap: $space-02;
+
+		.dashicons {
+			display: grid;
+			place-items: center;
+			box-sizing: border-box;
+			width: 36px;
+			height: 36px;
+			border: 1px solid rgba(0, 0, 0, 0.25);
+			border-radius: 4px;
+			background: var(--clouansp-map-zoom-main, #{$color-surface});
+			font-size: 18px;
+			color: var(--clouansp-map-zoom-accent, #{$color-text});
+		}
+	}
+}
+
+.clouansp-field-row .clouansp-preview-label {
+	margin: 0;
+	color: $color-text;
+}
+
+// ── Media field ──────────────────────────────────────────────────────────────
+
+.clouansp-media {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: $space-07;
+
+	&__preview {
+		width: auto;
+		max-width: 100%;
+		max-height: 80px;
+		border-radius: $radius;
+	}
+}
+
+// ── Number tiles ─────────────────────────────────────────────────────────────
+
+.clouansp-stats {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: $gap;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	@media (max-width: #{$bp-compact - 1px}) {
+		grid-auto-flow: row;
+		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	}
+}
+
+.clouansp-stat {
+	display: flex;
+	align-items: center;
+	gap: fluid(12px, 16px);
+	margin: 0;
+	padding: $space-10 fluid(12px, 20px);
+	border: 1px solid $color-border;
+	border-radius: $radius;
+	background: $color-surface;
+
+	&__icon {
+		display: grid;
+		flex-shrink: 0;
+		place-items: center;
+		width: 48px;
+		height: 48px;
+		border-radius: $radius-full;
+		color: $color-text;
+
+		&--green {
+			background: $color-success;
+		}
+
+		&--blue {
+			background: $color-info;
+		}
+
+		&--rose {
+			background: $color-rose;
+		}
+
+		&--orange {
+			background: $color-warning;
+		}
+	}
+
+	&__text {
+		min-width: 0;
+	}
+
+	&__value {
+		display: block;
+		font-size: fluid(22px, 27px);
+		font-weight: 700;
+		line-height: 1.2;
+		color: $color-text;
+	}
+
+	&__label {
+		display: block;
+		color: $color-text-muted;
+	}
+}
+
+// ── Facts ────────────────────────────────────────────────────────────────────
+// Name and value pairs, one per line.
+
+.clouansp-facts {
+	margin: $space-10 0 0;
+
+	> div {
+		display: flex;
+		justify-content: space-between;
+		gap: $space-10;
+		padding-block: $space-07;
+		border-block-start: 1px solid $color-border;
+
+		&:last-child {
+			padding-block-end: 0;
+		}
+	}
+
+	dt {
+		color: $color-text-muted;
+	}
+
+	dd {
+		margin: 0;
+		color: $color-text;
+	}
+}
+
+// ── Views of one tab ─────────────────────────────────────────────────────────
+
+.clouansp-views {
+	display: flex;
+	gap: fluid(16px, 24px);
+	overflow-x: auto;
+	border-block-end: 1px solid $color-border;
+
+	a {
+		display: block;
+		flex-shrink: 0;
+		padding: 0 0 $space-05;
+		border-block-end: 3px solid transparent;
 		text-decoration: none;
+		color: $color-text-soft;
 
 		&:hover {
+			color: $color-accent;
+		}
+
+		&:focus-visible {
+			box-shadow: none;
+
+			@include focus-ring(-2px);
+		}
+
+		&[aria-current] {
+			border-block-end-color: $color-accent;
+			font-weight: 600;
 			color: $color-text;
+		}
+	}
+}
+
+.clouansp-button-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: $space-05;
+
+	h2 + & {
+		margin-block-start: $space-07;
+	}
+}
+
+// ── List toolbar ─────────────────────────────────────────────────────────────
+// Search on the left, result count and items per page on the right.
+
+.clouansp-list-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: $space-07;
+	margin: 0;
+
+	&__search {
+		position: relative;
+		flex: 0 1 280px;
+
+		.dashicons {
+			position: absolute;
+			inset-block-start: 50%;
+			inset-inline-start: $space-05;
+			color: $color-text-muted;
+			transform: translateY(-50%);
+			pointer-events: none;
+		}
+
+		input[type="search"] {
+			width: 100%;
+			margin: 0;
+			padding-inline-start: 34px;
 		}
 	}
 
 	&__count {
-		margin: 0;
+		margin-inline-start: auto;
 		color: $color-text-muted;
+	}
+
+	&__per-page {
+		display: flex;
+		align-items: center;
+		gap: $space-05;
+		color: $color-text-muted;
+	}
+
+	@media (max-width: 782px) {
+
+		&__search {
+			flex-basis: 100%;
+		}
+
+		&__count {
+			margin-inline-start: 0;
+		}
+
+		&__per-page {
+			margin-inline-start: auto;
+		}
 	}
 }
 
 // ── List table ───────────────────────────────────────────────────────────────
-// Sits on top of core's .wp-list-table. Replaces .clouansp-maps-table.
+// Core's .widefat, without .wp-list-table: that class brings small-screen rules
+// that need core's own row toggle. Nothing here may clip: the filter menus open
+// out of the header cells.
 
-.clouansp-settings-table {
+.clouansp-settings-page .clouansp-settings-table {
+	border: 1px solid $color-border;
+	border-radius: $radius;
+	box-shadow: none;
+
+	th,
+	td {
+		padding: $space-05 $space-07;
+		font-size: 13px;
+		vertical-align: middle;
+
+		&:first-child {
+			padding-inline-start: $space-10;
+		}
+
+		&:last-child {
+			padding-inline-end: $space-10;
+		}
+	}
+
+	th {
+		height: 40px;
+		padding-block: 0;
+		border-block-end: 1px solid $color-border;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 16px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: $color-text-muted;
+	}
+
+	td {
+		color: $color-text;
+	}
+
+	tbody tr:nth-child(even) {
+		background: $color-surface-subtle;
+	}
+
+	td a {
+		text-decoration: none;
+	}
+
+	// Columns.
 	.clouansp-settings-table__thumb {
-		padding: 0;
 		width: $thumb-size;
 
+		a,
 		img,
 		.clouansp-thumb-placeholder {
 			display: block;
-			width: 100%;
-			height: auto;
-			aspect-ratio: 1 / 1;
+			width: $thumb-size;
+			height: $thumb-size;
+		}
+
+		img,
+		.clouansp-thumb-placeholder {
 			border-radius: $radius;
 		}
 
@@ -145,90 +1170,381 @@
 		}
 
 		.clouansp-thumb-placeholder {
+			display: grid;
+			place-items: center;
 			background: $color-border;
+			color: $color-text-muted;
 		}
 	}
 
-	// Empty state row.
-	.clouansp-settings-table__empty {
-		padding: $space-15;
-		text-align: center;
-		color: $color-text-muted;
+	.clouansp-settings-table__title {
+		font-weight: 600;
+		overflow-wrap: anywhere;
 	}
-}
 
-// Row action links under a list item's title. Shared with both editors, which
-// render the same affordance inside their entity tables.
-.clouansp-row-actions {
-	a {
+	.clouansp-settings-table__short {
+		width: fluid(100px, 112px);
+
+		// A long translated status wraps instead of covering the next column.
+		.clouansp-badge {
+			white-space: normal;
+		}
+	}
+
+	.clouansp-settings-table__long {
+		width: fluid(130px, 192px);
+	}
+
+	.clouansp-settings-table__number {
+		width: fluid(48px, 64px);
+	}
+
+	.clouansp-settings-table__actions {
+		width: 104px;
+		white-space: nowrap;
+
+		.button + .button {
+			margin-inline-start: $space-02;
+		}
+	}
+
+	// Long translations put the two buttons below each other.
+	&--trash .clouansp-settings-table__actions {
+		width: 260px;
+		white-space: normal;
+	}
+
+	// Column heads that sort or filter.
+	.clouansp-sort,
+	.clouansp-filter {
+		padding: 0;
+	}
+
+	.clouansp-sort a,
+	.clouansp-filter summary {
+		display: flex;
+		align-items: center;
+		gap: $space-02;
+		min-height: 40px;
+		padding-inline: $space-07;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		font-size: 11px;
+		font-weight: 600;
 		text-decoration: none;
-	}
-
-	.clouansp-delete-link {
-		color: $color-danger;
+		color: $color-text-muted;
 
 		&:hover {
-			color: $color-danger-dark;
+			color: $color-text;
+		}
+
+		&:focus-visible {
+			box-shadow: none;
+
+			@include focus-ring(-2px);
 		}
 	}
-}
 
-// ── Stat strip ───────────────────────────────────────────────────────────────
-
-.clouansp-settings-stats {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-
-	li {
-		flex: 1 1 8rem;
-		margin: 0;
-		padding: 12px 16px;
-		border: 1px solid $color-border;
-		background: $color-surface;
-	}
-
-	&__value {
-		display: block;
-		font-size: 20px;
-		font-weight: 600;
-		line-height: 1.3;
+	.clouansp-sort[aria-sort] a {
 		color: $color-text;
 	}
 
+	// The menu is part of a table head, but should not look like one.
+	.clouansp-filter__options {
+		inset-inline: 0 auto;
+		font-size: 13px;
+		font-weight: 400;
+		line-height: 20px;
+		letter-spacing: 0;
+		text-transform: none;
+	}
+
+	.clouansp-settings-table__none {
+		padding: 0;
+	}
+
+	// At the edge of a small screen the menu opens toward the middle.
+	@media (max-width: 782px) {
+
+		.clouansp-filter__options {
+			inset-inline: auto 0;
+		}
+	}
+
+	// Small screens keep image, title, status and actions, as core's own lists
+	// drop everything but the most important columns.
+	@media (max-width: 782px) {
+
+		.clouansp-settings-table__secondary {
+			display: none;
+		}
+
+		// Every row says "Trash" here, and the buttons need the room.
+		&--trash .clouansp-settings-table__short {
+			display: none;
+		}
+
+		&--trash .clouansp-settings-table__actions {
+			width: 170px;
+
+			.button {
+				justify-content: center;
+				width: 100%;
+			}
+
+			.button + .button {
+				margin-block-start: $space-02;
+				margin-inline-start: 0;
+			}
+		}
+	}
+
+	@media (max-width: 480px) {
+
+		.clouansp-settings-table__thumb {
+			display: none;
+		}
+
+		.clouansp-settings-table__title {
+			padding-inline-start: $space-10;
+		}
+	}
+}
+
+.clouansp-text-muted {
+	color: $color-text-muted;
+}
+
+// ── Sorting and filters in the table head ────────────────────────────────────
+// Layout of the cells: see the list table above.
+
+// Up and down arrow; the current direction is the dark one.
+.clouansp-sort__arrows {
+	display: grid;
+	flex-shrink: 0;
+	gap: 2px;
+
+	&::before,
+	&::after {
+		border: 3px solid transparent;
+		content: "";
+		opacity: 0.6;
+	}
+
+	&::before {
+		border-block-start-width: 0;
+		border-block-end: 4px solid $color-text-muted;
+	}
+
+	&::after {
+		border-block-start: 4px solid $color-text-muted;
+		border-block-end-width: 0;
+	}
+
+	[aria-sort="ascending"] &::after,
+	[aria-sort="descending"] &::before {
+		opacity: 0.25;
+	}
+
+	[aria-sort="ascending"] &::before {
+		border-block-end-color: $color-text;
+		opacity: 1;
+	}
+
+	[aria-sort="descending"] &::after {
+		border-block-start-color: $color-text;
+		opacity: 1;
+	}
+}
+
+.clouansp-filter {
+
+	&__dot {
+		flex-shrink: 0;
+		width: 6px;
+		height: 6px;
+		border-radius: $radius-full;
+		background: $color-accent;
+	}
+
+	&__options {
+		margin: 0;
+		list-style: none;
+
+		li {
+			margin: 0;
+		}
+
+		[aria-current] .dashicons {
+			color: $color-accent;
+		}
+	}
+
 	&__label {
-		display: block;
-		font-size: 12px;
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	&__count {
+		font-variant-numeric: tabular-nums;
+		font-weight: 400;
 		color: $color-text-muted;
 	}
 }
 
-// ── Danger Zone ──────────────────────────────────────────────────────────────
-// Destructive settings. One definition; the map and story sheets each carried a
-// slightly different copy of this before.
-.clouansp-danger-zone h2,
-.clouansp-text-danger {
-	font-weight: 600;
-	color: $color-danger;
+.clouansp-filter:has(.clouansp-filter__dot) .clouansp-menu > summary {
+	color: $color-accent;
 }
 
-.clouansp-danger-zone {
-	margin-top: 40px;
-	padding: 20px 24px;
+.clouansp-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: $space-02;
+	min-height: 28px;
+	padding-inline: $space-05 $space-02;
+	border-radius: $radius;
+	background: $color-surface-selected;
+	font-size: 12px;
+	font-weight: 500;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+
+	&:hover {
+		text-decoration: underline;
+	}
+
+	.dashicons {
+		width: 18px;
+		height: 18px;
+		font-size: 18px;
+	}
+}
+
+// One icon in the Actions column. Always visible: hover-only controls do not
+// exist for touch and keyboard.
+.clouansp-icon-link {
+	display: inline-grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: $radius;
+	color: $color-text-soft;
+	vertical-align: middle;
+
+	&:hover,
+	&:focus {
+		background: $color-border-subtle;
+		color: $color-accent;
+	}
+
+	&:focus-visible {
+		box-shadow: none;
+
+		@include focus-ring(-2px);
+	}
+
+	&--danger {
+		color: $color-danger;
+
+		&:hover,
+		&:focus {
+			background: $color-danger-surface;
+			color: $color-danger-dark;
+		}
+	}
+
+	.dashicons {
+		width: 18px;
+		height: 18px;
+		font-size: 18px;
+	}
+}
+
+.clouansp-settings-page .clouansp-button--danger {
+	border-color: $color-danger;
+	color: $color-danger;
+
+	&:hover,
+	&:focus {
+		border-color: $color-danger-dark;
+		background: $color-danger-surface;
+		color: $color-danger-dark;
+	}
+}
+
+// ── Pagination ───────────────────────────────────────────────────────────────
+
+.clouansp-pagination {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: $space-02;
+
+	.page-numbers {
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		min-width: 32px;
+		height: 32px;
+		padding-inline: $space-05;
+		border: 1px solid $color-border;
+		border-radius: $radius;
+		background: $color-surface;
+		text-decoration: none;
+
+		&.current {
+			border-color: $color-accent;
+			font-weight: 600;
+			color: $color-text;
+		}
+
+		&.dots {
+			border-color: transparent;
+			background: none;
+		}
+	}
+}
+
+// ── Empty state ──────────────────────────────────────────────────────────────
+
+.clouansp-empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: $space-07;
+	padding: 64px $card-padding;
 	border: 1px solid $color-border;
-	border-top: 3px solid $color-danger;
+	border-radius: $radius;
 	background: $color-surface;
+	text-align: center;
+
+	&__icon {
+		display: grid;
+		place-items: center;
+		width: 64px;
+		height: 64px;
+		border-radius: $radius-full;
+		background: $color-surface-selected;
+		font-size: 24px;
+		color: $color-accent;
+	}
 
 	h2 {
-		font-size: 14px;
-		margin: 0 0 16px;
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+		color: $color-text;
 	}
 
-	.form-table {
-		margin-top: 0;
+	p {
+		max-width: $measure;
+		margin: 0;
+		color: $color-text-muted;
+	}
+
+	.clouansp-settings-table__none & {
+		border: 0;
 	}
 }
-

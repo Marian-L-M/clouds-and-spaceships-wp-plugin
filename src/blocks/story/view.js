@@ -5,6 +5,7 @@
 // The base map is drawn with the map block's own geometry and marker code, so
 // a map looks and behaves the same under a story as it does on its own page.
 import {
+	areaLabelText,
 	buildAreaPathFromNodes,
 	drawLabelShape,
 	drawObjectMarker,
@@ -14,7 +15,8 @@ import {
 	measureObjectMarker,
 	objectUsesIcon,
 } from '../../shared/map-geometry';
-import { escHtml, showDrawer, closeDrawer, isDrawerOpen } from '../../shared/frontend/drawer';
+import { closeDrawer, isDrawerOpen } from '../../shared/frontend/drawer';
+import { hasInfobox, showInfobox } from '../../shared/frontend/map-infobox';
 import { setupLayerToggles } from '../../shared/frontend/layer-toggles';
 import { __ } from '@wordpress/i18n';
 
@@ -40,22 +42,13 @@ function loadImg( url, onLoad ) {
 	return img;
 }
 
-// ── Infobox drawer ────────────────────────────────────────────────────────────
-// The shell is shared with the map block (src/shared/frontend/drawer.js) — one
-// element serves every CNS block on the page. Only the body HTML differs.
-
-function showInfobox( item ) {
-	const resolved = item.infoboxResolved || {};
-	const title    = resolved.title    || item.title || '';
-	const content  = resolved.content  || '';
-	const imgUrl   = resolved.imageUrl || '';
-	const postUrl  = resolved.postUrl  || '';
-	let html = '';
-	if ( imgUrl  ) html += '<img class="clouansp-map-drawer__image" src="' + encodeURI( imgUrl ) + '" alt="" />';
-	if ( title   ) html += '<h2 class="clouansp-map-drawer__title">' + escHtml( title ) + '</h2>';
-	if ( content ) html += '<div class="clouansp-map-drawer__content">' + content + '</div>';
-	if ( postUrl ) html += '<a class="clouansp-map-drawer__link" href="' + encodeURI( postUrl ) + '">' + escHtml( __( 'View full post', 'clouds-and-spaceships' ) ) + ' &rarr;</a>';
-	showDrawer( html );
+/**
+ * The name of a node in the story window and on the dialog's buttons. A node
+ * without one may have a substory that this reader cannot see.
+ * @param node
+ */
+function nodeTitle( node ) {
+	return node.titleOverride || node.substoryTitle || __( 'Untitled', 'clouds-and-spaceships' );
 }
 
 // ── Story node dialog ─────────────────────────────────────────────────────────
@@ -134,26 +127,29 @@ function renderStoryDialog( data, nodeId, openFn ) {
 	if ( node.substoryUrl ) {
 		html += '<a class="clouansp-story-dialog__read-more" href="' + esc( node.substoryUrl ) + '">' + esc( __( 'Read more', 'clouds-and-spaceships' ) ) + ' &rarr;</a>';
 	}
-	body.innerHTML = html || '<p class="clouansp-story-dialog__excerpt">' + esc( __( 'No details for this node.', 'clouds-and-spaceships' ) ) + '</p>';
+	if ( ! imgUrl && ! title && ! excerpt && ! node.substoryUrl ) {
+		html += '<p class="clouansp-story-dialog__excerpt">' + esc( __( 'No details for this node.', 'clouds-and-spaceships' ) ) + '</p>';
+	}
+	body.innerHTML = html;
 
 	// Prev = first incoming connection, next = outgoing connections in branch order.
 	const byOrder   = ( a, b ) => a.sortOrder - b.sortOrder || a.id - b.id;
 	const prevEdge  = data.edges.filter( ( e ) => e.toNodeId === nodeId ).sort( byOrder )[ 0 ] || null;
 	const nextEdges = data.edges.filter( ( e ) => e.fromNodeId === nodeId ).sort( byOrder );
-	const nodeTitle = ( id ) => {
+	const titleOf   = ( id ) => {
 		const n = data.nodes.find( ( x ) => x.id === id );
-		return n ? ( n.titleOverride || n.substoryTitle || 'Untitled' ) : '';
+		return n ? nodeTitle( n ) : '';
 	};
 
 	let navHtml = '<div class="clouansp-story-dialog__nav-side">';
 	if ( prevEdge ) {
 		navHtml += '<button type="button" class="clouansp-story-dialog__navbtn" data-node="' + prevEdge.fromNodeId + '">' +
-			'<span aria-hidden="true">&larr;</span><span class="clouansp-story-dialog__navbtn-label">' + esc( nodeTitle( prevEdge.fromNodeId ) ) + '</span></button>';
+			'<span aria-hidden="true">&larr;</span><span class="clouansp-story-dialog__navbtn-label">' + esc( titleOf( prevEdge.fromNodeId ) ) + '</span></button>';
 	}
 	navHtml += '</div><div class="clouansp-story-dialog__nav-side clouansp-story-dialog__nav-side--next">';
 	for ( const e of nextEdges ) {
 		navHtml += '<button type="button" class="clouansp-story-dialog__navbtn" data-node="' + e.toNodeId + '">' +
-			'<span class="clouansp-story-dialog__navbtn-label">' + esc( nodeTitle( e.toNodeId ) ) + '</span><span aria-hidden="true">&rarr;</span></button>';
+			'<span class="clouansp-story-dialog__navbtn-label">' + esc( titleOf( e.toNodeId ) ) + '</span><span aria-hidden="true">&rarr;</span></button>';
 	}
 	navHtml += '</div>';
 	nav.innerHTML = navHtml;
@@ -285,14 +281,6 @@ function buildOrderedNodes( nodes, edges, startNodeId ) {
 }
 
 // ── Base-map layer helpers ────────────────────────────────────────────────────
-
-/**
- * An area's label text, matching the map block: the infobox title override
- * wins over the area's own title.
- */
-function areaLabelText( area ) {
-	return ( area.infoboxResolved?.title || area.title || '' ).trim();
-}
 
 /**
  * Map labels in the shape drawLabelShape/findLabelPartAtPoint read, with the
@@ -653,7 +641,7 @@ function renderWindow( windowEl, data, activeNodeId, expandedIds ) {
 	let lastPathId;
 
 	const rows = items.map( ( { node, depth, stepNumber } ) => {
-		const title    = node.titleOverride || node.substoryTitle || '';
+		const title    = nodeTitle( node );
 		const excerpt  = node.excerptOverride || node.substoryExcerpt || '';
 		const isStart  = node.id === data.story.startNodeId;
 		const numStr   = isStart ? '★' : ( stepNumber ? stepNumber.join( '.' ) : '—' );
@@ -683,7 +671,7 @@ function renderWindow( windowEl, data, activeNodeId, expandedIds ) {
 			</button>
 			${ hasDetail ? `<div class="clouansp-sw-item__detail">
 				${ excerpt ? `<p class="clouansp-sw-item__excerpt">${ esc( excerpt ) }</p>` : '' }
-				${ node.substoryUrl ? `<a href="${ esc( node.substoryUrl ) }" class="clouansp-sw-item__read-more">Read more →</a>` : '' }
+				${ node.substoryUrl ? `<a href="${ esc( node.substoryUrl ) }" class="clouansp-sw-item__read-more">${ esc( __( 'Read more', 'clouds-and-spaceships' ) ) } →</a>` : '' }
 			</div>` : '' }
 		</div>`;
 	} );
@@ -975,7 +963,7 @@ function initBlock( blockEl ) {
 		const scale = mapScale( m, canvas.width );
 
 		if ( m?.labels && layers.labels ) {
-			const clickable = m.labels.filter( ( l ) => l.infoboxResolved );
+			const clickable = m.labels.filter( hasInfobox );
 			// findLabelPartAtPoint hands back the very element it was given,
 			// so its position maps straight back to the source label.
 			const adapted = clickable.map( ( l ) => toMapLabel( l, scale ) );
@@ -991,7 +979,7 @@ function initBlock( blockEl ) {
 			const mapH = mapCanvasHeight( mapW, m.aspectRatio );
 			for ( let i = m.objects.length - 1; i >= 0; i-- ) {
 				const obj = m.objects[ i ];
-				if ( ! obj.infoboxResolved ) continue;
+				if ( ! hasInfobox( obj ) ) continue;
 				const box = measureObjectMarker(
 					ctx2,
 					{
@@ -1015,7 +1003,7 @@ function initBlock( blockEl ) {
 		if ( m?.areas && layers.areas ) {
 			for ( let i = m.areas.length - 1; i >= 0; i-- ) {
 				const area = m.areas[ i ];
-				if ( ! area.infoboxResolved ) continue;
+				if ( ! hasInfobox( area ) ) continue;
 				const nodes     = area.nodes || [];
 				const shapeType = area.shapeType || 'POLYGON';
 				if ( nodes.length < ( shapeType === 'CIRCLE' ? 2 : 3 ) ) continue;

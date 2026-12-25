@@ -3,11 +3,18 @@ import {
 	Button,
 	CheckboxControl,
 	Notice,
-	PanelBody,
 	Spinner,
 } from '@wordpress/components';
-import { useEffect, useMemo, useRef, useState } from '@wordpress/element';
+import {
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { chevronDown, chevronUp, download, plus } from '@wordpress/icons';
+import Callout from '../../shared/admin/Callout';
 import type {
 	DependencyPost,
 	ExportItemsResponse,
@@ -115,130 +122,174 @@ export default function ExportPanel() {
 	};
 
 	return (
-		<div className="clouansp-transfer">
-			<h2>{ __( 'Export', 'clouds-and-spaceships' ) }</h2>
-			<p>
-				{ __(
-					'Choose the content to export. Images the content uses are included automatically. Settings are not exported.',
-					'clouds-and-spaceships'
-				) }
-			</p>
-
-			{ data.types.map( ( type ) => (
-				<TypeSection
-					key={ type.key }
-					type={ type }
-					selected={ selection[ type.key ] ?? new Set() }
-					onToggle={ ( ids, checked ) =>
-						toggle( type.key, ids, checked )
-					}
-				/>
-			) ) }
-
-			{ needed.length > 0 && (
-				<Notice status="warning" isDismissible={ false }>
-					<p>
+		<div className="clouansp-columns clouansp-columns--narrow-side">
+			<div className="clouansp-columns__main">
+				<div className="clouansp-settings-card">
+					<h2>
+						{ __( 'Content to export', 'clouds-and-spaceships' ) }
+					</h2>
+					<p className="description">
 						{ __(
-							'The selection references content that is not selected. Without it, these links will show as missing after import and need reconnecting:',
+							'Images used by the content are included automatically. Settings are not exported.',
 							'clouds-and-spaceships'
 						) }
 					</p>
-					<ul className="clouansp-transfer__deps">
-						{ needed.map( ( dep ) => (
-							<li key={ dep.id }>
-								<strong>
-									{ dep.post.typeLabel }: { dep.post.title }
-								</strong>{ ' ' }
-								{ sprintf(
-									/* translators: %s: comma-separated item titles */
-									__(
-										'— needed by %s',
-										'clouds-and-spaceships'
-									),
-									dep.neededBy.join( ', ' )
-								) }{ ' ' }
-								<Button
-									variant="link"
-									onClick={ () => selectNeeded( [ dep ] ) }
-								>
-									{ __( 'Select', 'clouds-and-spaceships' ) }
-								</Button>
-							</li>
+					<div className="clouansp-transfer-types">
+						{ data.types.map( ( type ) => (
+							<TypeSection
+								key={ type.key }
+								type={ type }
+								selected={ selection[ type.key ] ?? new Set() }
+								onToggle={ ( ids, checked ) =>
+									toggle( type.key, ids, checked )
+								}
+							/>
 						) ) }
-					</ul>
-					<Button
-						variant="secondary"
-						onClick={ () => selectNeeded( needed ) }
-					>
-						{ __(
-							'Select all needed content',
-							'clouds-and-spaceships'
+					</div>
+				</div>
+			</div>
+
+			<div className="clouansp-columns__side">
+				<div className="clouansp-settings-card clouansp-transfer-summary">
+					<h2>{ __( 'Summary', 'clouds-and-spaceships' ) }</h2>
+					<p className="clouansp-transfer-summary__total">
+						{ sprintf(
+							/* translators: %d: number of selected items */
+							_n(
+								'%d item selected',
+								'%d items selected',
+								total,
+								'clouds-and-spaceships'
+							),
+							total
 						) }
-					</Button>
-				</Notice>
-			) }
+					</p>
 
-			{ unavailable.length > 0 && (
-				<Notice status="info" isDismissible={ false }>
-					{ sprintf(
-						/* translators: %s: comma-separated item titles */
-						__(
-							'Some selected items point at content that is deleted or in the trash, so it cannot be exported: %s',
-							'clouds-and-spaceships'
-						),
-						unavailable.join( ', ' )
+					{ needed.length > 0 && (
+						<>
+							<Callout tone="warning">
+								<p>
+									{ sprintf(
+										/* translators: %d: number of items */
+										_n(
+											'%d needed item is not selected. Without it, links to it will show as missing after the import and need reconnecting.',
+											'%d needed items are not selected. Without them, links to them will show as missing after the import and need reconnecting.',
+											needed.length,
+											'clouds-and-spaceships'
+										),
+										needed.length
+									) }
+								</p>
+								<ul>
+									{ needed.map( ( dep ) => (
+										<li key={ dep.id }>
+											<strong>
+												{ dep.post.typeLabel }:{ ' ' }
+												{ dep.post.title }
+											</strong>
+											{ ', ' }
+											{ sprintf(
+												/* translators: %s: comma-separated item titles */
+												__(
+													'used by %s',
+													'clouds-and-spaceships'
+												),
+												dep.neededBy.join( ', ' )
+											) }{ ' ' }
+											<Button
+												variant="link"
+												onClick={ () =>
+													selectNeeded( [ dep ] )
+												}
+											>
+												{ __(
+													'Select',
+													'clouds-and-spaceships'
+												) }
+											</Button>
+										</li>
+									) ) }
+								</ul>
+							</Callout>
+							<Button
+								__next40pxDefaultSize
+								variant="secondary"
+								icon={ plus }
+								onClick={ () => selectNeeded( needed ) }
+							>
+								{ __(
+									'Select needed items',
+									'clouds-and-spaceships'
+								) }
+							</Button>
+						</>
 					) }
-				</Notice>
-			) }
 
-			{ external > 0 && (
-				<Notice status="info" isDismissible={ false }>
-					{ sprintf(
-						/* translators: %d: number of posts */
-						_n(
-							'The selection links to %d post outside Clouds and Spaceships. It is not exported; the import will reconnect it if it finds a match, or ask you to.',
-							'The selection links to %d posts outside Clouds and Spaceships. They are not exported; the import will reconnect them where it finds a match, or ask you to.',
-							external,
-							'clouds-and-spaceships'
-						),
-						external
+					{ unavailable.length > 0 && (
+						<Callout tone="info">
+							{ sprintf(
+								/* translators: %s: comma-separated item titles */
+								__(
+									'Some selected items link to content that is deleted or in the trash. Those links cannot be exported: %s',
+									'clouds-and-spaceships'
+								),
+								unavailable.join( ', ' )
+							) }
+						</Callout>
 					) }
-				</Notice>
-			) }
 
-			<form
-				ref={ formRef }
-				method="post"
-				action={ window.clouanspTransfer.exportUrl }
-			>
-				<input
-					type="hidden"
-					name="action"
-					value="clouansp_transfer_export"
-				/>
-				<input
-					type="hidden"
-					name="_wpnonce"
-					value={ window.clouanspTransfer.exportNonce }
-				/>
-				<input type="hidden" name="selection" value="" />
-				<Button
-					variant="primary"
-					onClick={ submit }
-					disabled={ total === 0 }
-				>
-					{ sprintf(
-						/* translators: %d: number of selected items */
-						_n(
-							'Export %d item',
-							'Export %d items',
-							total,
-							'clouds-and-spaceships'
-						),
-						total
+					{ external > 0 && (
+						<Callout tone="info">
+							{ sprintf(
+								/* translators: %d: number of posts */
+								_n(
+									'The selection links to %d post outside Clouds and Spaceships. It is not exported; the import will reconnect it if it finds a match, or ask you to.',
+									'The selection links to %d posts outside Clouds and Spaceships. They are not exported; the import will reconnect them where it finds a match, or ask you to.',
+									external,
+									'clouds-and-spaceships'
+								),
+								external
+							) }
+						</Callout>
 					) }
-				</Button>
-			</form>
+
+					<form
+						ref={ formRef }
+						method="post"
+						action={ window.clouanspTransfer.exportUrl }
+					>
+						<input
+							type="hidden"
+							name="action"
+							value="clouansp_transfer_export"
+						/>
+						<input
+							type="hidden"
+							name="_wpnonce"
+							value={ window.clouanspTransfer.exportNonce }
+						/>
+						<input type="hidden" name="selection" value="" />
+						<Button
+							__next40pxDefaultSize
+							variant="primary"
+							icon={ download }
+							onClick={ submit }
+							disabled={ total === 0 }
+						>
+							{ sprintf(
+								/* translators: %d: number of selected items */
+								_n(
+									'Export %d item',
+									'Export %d items',
+									total,
+									'clouds-and-spaceships'
+								),
+								total
+							) }
+						</Button>
+					</form>
+				</div>
+			</div>
 		</div>
 	);
 }
@@ -252,47 +303,75 @@ function TypeSection( {
 	selected: Set< number >;
 	onToggle: ( ids: number[], checked: boolean ) => void;
 } ) {
+	const [ open, setOpen ] = useState( false );
+	const listId = useId();
 	const allIds = type.items.map( ( item ) => item.id );
 	const count = selected.size;
 
 	return (
-		<PanelBody
-			title={ `${ type.label } (${ count }/${ type.items.length })` }
-			initialOpen={ false }
-		>
-			{ type.items.length === 0 ? (
-				<p>{ __( 'Nothing to export.', 'clouds-and-spaceships' ) }</p>
-			) : (
-				<>
-					<CheckboxControl
-						__nextHasNoMarginBottom
-						label={ __( 'Select all', 'clouds-and-spaceships' ) }
-						checked={ count === type.items.length }
-						indeterminate={ count > 0 && count < type.items.length }
-						onChange={ ( checked ) => onToggle( allIds, checked ) }
+		<div className="clouansp-transfer-type">
+			<div className="clouansp-transfer-type__row">
+				<CheckboxControl
+					__nextHasNoMarginBottom
+					label={ type.label }
+					checked={ count > 0 && count === type.items.length }
+					indeterminate={ count > 0 && count < type.items.length }
+					disabled={ type.items.length === 0 }
+					onChange={ ( checked ) => onToggle( allIds, checked ) }
+				/>
+				<span className="clouansp-transfer-type__count">
+					{ type.items.length === 0
+						? __( 'Nothing to export', 'clouds-and-spaceships' )
+						: sprintf(
+								/* translators: 1: number of selected items, 2: number of all items */
+								__( '%1$d of %2$d', 'clouds-and-spaceships' ),
+								count,
+								type.items.length
+						  ) }
+				</span>
+				{ type.items.length > 0 && (
+					<Button
+						size="small"
+						icon={ open ? chevronUp : chevronDown }
+						label={ sprintf(
+							/* translators: %s: content type, for example "Maps" */
+							__(
+								'Choose single items: %s',
+								'clouds-and-spaceships'
+							),
+							type.label
+						) }
+						aria-expanded={ open }
+						aria-controls={ listId }
+						onClick={ () => setOpen( ! open ) }
 					/>
-					<ul className="clouansp-transfer__items">
-						{ type.items.map( ( item ) => (
-							<li key={ item.id }>
-								<CheckboxControl
-									__nextHasNoMarginBottom
-									label={
-										item.status === 'publish' ||
-										item.status === 'inherit'
-											? item.title
-											: `${ item.title } (${ item.status })`
-									}
-									checked={ selected.has( item.id ) }
-									onChange={ ( checked ) =>
-										onToggle( [ item.id ], checked )
-									}
-								/>
-							</li>
-						) ) }
-					</ul>
-				</>
-			) }
-		</PanelBody>
+				) }
+			</div>
+			<ul
+				id={ listId }
+				className="clouansp-transfer-type__items"
+				hidden={ ! open }
+			>
+				{ open &&
+					type.items.map( ( item ) => (
+						<li key={ item.id }>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={
+									item.status === 'publish' ||
+									item.status === 'inherit'
+										? item.title
+										: `${ item.title } (${ item.status })`
+								}
+								checked={ selected.has( item.id ) }
+								onChange={ ( checked ) =>
+									onToggle( [ item.id ], checked )
+								}
+							/>
+						</li>
+					) ) }
+			</ul>
+		</div>
 	);
 }
 

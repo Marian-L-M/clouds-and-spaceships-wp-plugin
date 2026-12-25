@@ -15,6 +15,17 @@ function clouansp_story_suite_resolve_icon_url(int $icon_id): string {
 	return (string) (wp_get_attachment_url($icon_id) ?: '');
 }
 
+/**
+ * The node a story starts with, or null if none is set. Also null for a node
+ * that is gone: stories from before deletion reset the setting still name it.
+ *
+ * @param array[] $rows The story's node rows.
+ */
+function clouansp_story_suite_start_node_id(int $story_id, array $rows): ?int {
+	$node_id = (int) get_post_meta($story_id, '_clouansp_story_start_node_id', true);
+	return in_array($node_id, array_map('intval', array_column($rows, 'id')), true) ? $node_id : null;
+}
+
 function clouansp_story_suite_serialize_node(array $row, bool $public = false): array {
 	$node = ['id' => (int) $row['id']];
 
@@ -25,8 +36,8 @@ function clouansp_story_suite_serialize_node(array $row, bool $public = false): 
 	$node += [
 		'pathId'           => !empty($row['path_id']) ? (int) $row['path_id'] : null,
 		'substoryId'       => $row['substory_id'] ? (int) $row['substory_id'] : null,
-		'titleOverride'    => $row['title_override'],
-		'excerptOverride'  => $row['excerpt_override'],
+		'titleOverride'    => clouansp_map_suite_editable_text($row['title_override']),
+		'excerptOverride'  => clouansp_map_suite_editable_text($row['excerpt_override']),
 		'x'                => (float) $row['x'],
 		'y'                => (float) $row['y'],
 		'iconType'         => $row['icon_type'],
@@ -69,12 +80,15 @@ function clouansp_story_suite_serialize_node(array $row, bool $public = false): 
 			&& $sub->post_type === 'clouansp_substory'
 			&& (! $public || $sub->post_status === 'publish' || current_user_can('read_post', $sub->ID));
 		if ($sub_visible) {
-			$node['substoryTitle']   = $sub->post_title;
-			$node['substoryExcerpt'] = $sub->post_excerpt ?: wp_trim_excerpt('', $sub);
-			$thumb_id = (int) get_post_thumbnail_id($sub->ID);
-			$node['substoryThumbnailUrl'] = $thumb_id
-				? (wp_get_attachment_image_url($thumb_id, 'medium') ?: null)
-				: null;
+			$node['substoryTitle'] = clouansp_map_suite_plain_text($sub->post_title);
+			// Behind a password only the title and the link are public.
+			if (! $public || ! post_password_required($sub)) {
+				$node['substoryExcerpt'] = clouansp_map_suite_plain_text($sub->post_excerpt ?: wp_trim_excerpt('', $sub));
+				$thumb_id = (int) get_post_thumbnail_id($sub->ID);
+				$node['substoryThumbnailUrl'] = $thumb_id
+					? (wp_get_attachment_image_url($thumb_id, 'medium') ?: null)
+					: null;
+			}
 			// Permalinks only for statuses that resolve to a viewable page.
 			$node['substoryUrl'] = in_array($sub->post_status, ['publish', 'private'], true)
 				? (get_permalink($sub->ID) ?: null)
@@ -96,7 +110,7 @@ function clouansp_story_suite_serialize_path(array $row, bool $public = false): 
 	$path = [
 		'id'    => (int) $row['id'],
 		// The label is shown in the frontend story window, so both shapes carry it.
-		'label' => $row['label'],
+		'label' => clouansp_map_suite_editable_text($row['label']),
 	];
 	if (! $public) {
 		$path += [

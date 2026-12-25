@@ -13,20 +13,33 @@ interface Props {
 	mapId: number | null;
 	mapTitle: string;
 	onChange: ( id: number | null, title: string ) => void;
+	help?: string;
 }
 
 /**
  * Async map picker: ComboboxControl over core-data's useEntityRecords for
  * the `clouansp_map` post type — resolution state, caching, and request plumbing
  * all come from the wp/core-data store.
+ * @param root0
+ * @param root0.mapId
+ * @param root0.mapTitle
+ * @param root0.onChange
+ * @param root0.help
  */
-export default function MapPicker( { mapId, mapTitle, onChange }: Props ) {
+export default function MapPicker( {
+	mapId,
+	mapTitle,
+	onChange,
+	help,
+}: Props ) {
 	const [ search, setSearch ] = useState( '' );
 	const timer = useRef< number | null >( null );
 
 	useEffect(
 		() => () => {
-			if ( timer.current ) window.clearTimeout( timer.current );
+			if ( timer.current ) {
+				window.clearTimeout( timer.current );
+			}
 		},
 		[]
 	);
@@ -69,14 +82,16 @@ export default function MapPicker( { mapId, mapTitle, onChange }: Props ) {
 
 	// Debounce the store query so we don't resolve every keystroke.
 	function handleFilterValueChange( input: string ) {
-		if ( timer.current ) window.clearTimeout( timer.current );
+		if ( timer.current ) {
+			window.clearTimeout( timer.current );
+		}
 		timer.current = window.setTimeout( () => setSearch( input ), 300 );
 	}
 
 	return (
 		<ComboboxControl
 			label={ __( 'Map', 'clouds-and-spaceships' ) }
-			hideLabelFromVision
+			help={ help }
 			placeholder={ __( 'Search maps…', 'clouds-and-spaceships' ) }
 			value={ mapId ? String( mapId ) : null }
 			options={ options }

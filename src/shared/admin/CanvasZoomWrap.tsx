@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from '@wordpress/element';
-import { Button, Flex, FlexItem, FlexBlock } from '@wordpress/components';
+import { Button } from '@wordpress/components';
 import {
 	fullscreen as fullscreenIcon,
 	close,
@@ -8,6 +8,8 @@ import {
 } from '@wordpress/icons';
 import { __ } from '@wordpress/i18n';
 import type { ReactNode } from 'react';
+import { canvasSurfaceProps, isFreeEscape } from './canvasKeys';
+import { HINT_ID } from './ModeLayout';
 
 /**
  * Zoom wrapper shared by all editor canvases. Zoom scales the canvas's
@@ -18,28 +20,42 @@ import type { ReactNode } from 'react';
  *
  * +/− buttons sit at the top right, outside the scroll area so they stay
  * put while panning. Zoom changes keep the viewport centered on the same
- * map point. The level is module-scoped so it survives tab switches.
+ * map point. The level survives mode switches. It is kept on the window: the
+ * Stories mode of the map editor is a bundle with its own copy of this file.
  *
- * allowFullscreen adds a lightbox-style fullscreen toggle above the zoom
- * buttons (used by the Preview tab): the whole zoom wrap becomes a fixed
- * dark overlay, with zooming/panning still available. Esc exits.
+ * The scroll area is also what keyboard users focus: its arrow keys scroll,
+ * and with `hasKeys` the shortcuts of the mode act while it has the focus.
+ *
+ * Fullscreen turns the whole zoom wrap into a fixed dark overlay, with zooming
+ * and panning still available. Esc exits.
  */
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.1;
 
-let sharedZoom = 1;
+declare global {
+	interface Window {
+		clouanspCanvasZoom?: number;
+	}
+}
 
 interface Props {
 	children: ReactNode;
-	allowFullscreen?: boolean;
+	/** Accessible name of the canvas. */
+	label: string;
+	/** Whether the canvas has shortcuts of its own, not only scrolling. */
+	hasKeys?: boolean;
+	/** Floats on the canvas, in fullscreen too: the toolbar, a remark. */
+	overlay?: ReactNode;
 }
 
 export default function CanvasZoomWrap( {
 	children,
-	allowFullscreen = false,
+	label,
+	hasKeys = false,
+	overlay,
 }: Props ) {
-	const [ zoom, setZoom ] = useState( sharedZoom );
+	const [ zoom, setZoom ] = useState( window.clouanspCanvasZoom ?? 1 );
 	const [ fullscreen, setFullscreen ] = useState( false );
 	const scrollRef = useRef< HTMLDivElement >( null );
 
@@ -48,8 +64,10 @@ export default function CanvasZoomWrap( {
 			MAX_ZOOM,
 			Math.max( MIN_ZOOM, Math.round( ( zoom + delta ) * 10 ) / 10 )
 		);
-		if ( next === zoom ) return;
-		sharedZoom = next;
+		if ( next === zoom ) {
+			return;
+		}
+		window.clouanspCanvasZoom = next;
 		const scroll = scrollRef.current;
 		// Map point currently at the viewport center, in zoom-1 units.
 		const cx = scroll
@@ -61,22 +79,34 @@ export default function CanvasZoomWrap( {
 		setZoom( next );
 		// After the re-render resized the canvas, restore that center point.
 		requestAnimationFrame( () => {
-			if ( ! scroll ) return;
+			if ( ! scroll ) {
+				return;
+			}
 			scroll.scrollLeft = cx * next - scroll.clientWidth / 2;
 			scroll.scrollTop = cy * next - scroll.clientHeight / 2;
 		} );
 	}
 
-	// Fullscreen: lock body scroll, Esc exits.
+	// Fullscreen: lock body scroll, Esc exits. Listens before the canvases,
+	// for which the same Esc would also close the open item, but leaves it to
+	// a popover or dialog that has the focus.
 	useEffect( () => {
-		if ( ! fullscreen ) return;
-		function onKeyDown( e: KeyboardEvent ) {
-			if ( e.key === 'Escape' ) setFullscreen( false );
+		if ( ! fullscreen ) {
+			return;
 		}
-		document.addEventListener( 'keydown', onKeyDown );
+		function onKeyDown( e: KeyboardEvent ) {
+			if (
+				isFreeEscape( e ) &&
+				! ( e.target as Element ).closest( '.components-popover' )
+			) {
+				e.preventDefault();
+				setFullscreen( false );
+			}
+		}
+		document.addEventListener( 'keydown', onKeyDown, true );
 		document.body.classList.add( 'clouansp-canvas-fullscreen-open' );
 		return () => {
-			document.removeEventListener( 'keydown', onKeyDown );
+			document.removeEventListener( 'keydown', onKeyDown, true );
 			document.body.classList.remove( 'clouansp-canvas-fullscreen-open' );
 		};
 	}, [ fullscreen ] );
@@ -88,28 +118,19 @@ export default function CanvasZoomWrap( {
 
 	return (
 		<div className={ rootClass }>
-			<Flex
-				className="clouansp-canvas-zoom__controls"
-				gap={ 1 }
-				direction="column"
-				align="start"
-				justify="start"
-				style={ { height: 'fit-content' } }
-			>
-				{ allowFullscreen && (
-					<Button
-						variant="secondary"
-						icon={ fullscreen ? close : fullscreenIcon }
-						label={
-							fullscreen
-								? __( 'Exit fullscreen', 'clouds-and-spaceships' )
-								: __( 'View fullscreen', 'clouds-and-spaceships' )
-						}
-						onClick={ () => setFullscreen( ( f ) => ! f ) }
-					/>
-				) }
+			<div className="clouansp-canvas-zoom__controls">
 				<Button
-					variant="primary"
+					size="compact"
+					icon={ fullscreen ? close : fullscreenIcon }
+					label={
+						fullscreen
+							? __( 'Exit fullscreen', 'clouds-and-spaceships' )
+							: __( 'View fullscreen', 'clouds-and-spaceships' )
+					}
+					onClick={ () => setFullscreen( ( f ) => ! f ) }
+				/>
+				<Button
+					size="compact"
 					icon={ plus }
 					label={ __( 'Zoom in', 'clouds-and-spaceships' ) }
 					onClick={ () => changeZoom( ZOOM_STEP ) }
@@ -119,14 +140,23 @@ export default function CanvasZoomWrap( {
 					{ Math.round( zoom * 100 ) }%
 				</span>
 				<Button
-					variant="primary"
+					size="compact"
 					icon={ reset }
 					label={ __( 'Zoom out', 'clouds-and-spaceships' ) }
 					onClick={ () => changeZoom( -ZOOM_STEP ) }
 					disabled={ zoom <= MIN_ZOOM }
 				/>
-			</Flex>
-			<div className="clouansp-canvas-zoom__scroll" ref={ scrollRef }>
+			</div>
+			{ /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Scrolls, and with hasKeys takes the shortcuts. */ }
+			<div
+				className="clouansp-canvas-zoom__scroll"
+				ref={ scrollRef }
+				role={ hasKeys ? 'application' : 'group' }
+				aria-label={ label }
+				aria-describedby={ hasKeys ? HINT_ID : undefined }
+				tabIndex={ 0 }
+				{ ...( hasKeys ? canvasSurfaceProps : {} ) }
+			>
 				<div
 					className="clouansp-canvas-zoom__inner"
 					style={
@@ -136,6 +166,8 @@ export default function CanvasZoomWrap( {
 					{ children }
 				</div>
 			</div>
+			{ /* eslint-enable jsx-a11y/no-noninteractive-tabindex */ }
+			{ overlay }
 		</div>
 	);
 }

@@ -1,72 +1,114 @@
 import { useRef, useEffect, useCallback } from '@wordpress/element';
-import { drawStory, drawPendingEdge, getNodeAtPoint, getEdgeAtPoint, preloadImages } from './canvas';
-import type { MapLayerVisibility } from './canvas';
+import {
+	drawStory,
+	drawPendingEdge,
+	getNodeAtPoint,
+	getEdgeAtPoint,
+	preloadImages,
+} from './canvas';
+import type { DrawState } from './canvas';
 import { mapCanvasHeight } from '../../../shared/map-geometry';
-import type { StoryNode, StoryEdge, StoryPath, MapRenderData, MapObjectRef, MapAreaRef, LineStyle, MarkerType } from '../../types';
+import type {
+	MapAreaRef,
+	MapObjectRef,
+	MapRenderData,
+	StoryEdge,
+	StoryNode,
+	StoryPath,
+	StorySettings,
+} from '../../types';
 
-interface Props {
-	layers:            MapLayerVisibility;
-	mapData:           MapRenderData | null;
-	mapObjects:        MapObjectRef[];
-	mapAreas:          MapAreaRef[];
-	nodes:             StoryNode[];
-	edges:             StoryEdge[];
-	paths:             StoryPath[];
-	selectedNodeId:    number | null;
-	edgeStartNodeId:   number | null;
-	isEdgeMode:        boolean;
-	lineColor:         string;
-	lineWidth:         number;
-	lineStyle:         LineStyle;
-	markerColor:       string;
-	markerSize:        number;
-	markerType:        MarkerType;
-	markerIconUrl:     string;
-	markerIconOffsetX: number;
-	markerIconOffsetY: number;
-	onNodeClick:       ( nodeId: number ) => void;
-	onCanvasClick:     ( x: number, y: number ) => void;
-	onEdgeClick:       ( edgeId: number ) => void;
-	onNodeDragEnd:     ( nodeId: number, x: number, y: number ) => void;
+/** What the mouse does on the canvas. Positions are fractions of its size. */
+export interface StoryCanvasHandlers {
+	onNodeClick: ( nodeId: number ) => void;
+	onCanvasClick: ( x: number, y: number ) => void;
+	onEdgeClick: ( edgeId: number ) => void;
+	onNodeDragEnd: ( nodeId: number, x: number, y: number ) => void;
 }
 
-export default function StoryCanvas( {
-	layers,
-	mapData, mapObjects, mapAreas,
-	nodes, edges, paths,
-	selectedNodeId, edgeStartNodeId, isEdgeMode,
-	lineColor, lineWidth, lineStyle,
-	markerColor, markerSize, markerType, markerIconUrl, markerIconOffsetX, markerIconOffsetY,
-	onNodeClick, onCanvasClick, onEdgeClick, onNodeDragEnd,
-}: Props ) {
-	const canvasRef  = useRef< HTMLCanvasElement >( null );
-	const stateRef   = useRef( {
-		layers,
-		mapData, mapObjects, mapAreas, nodes, edges, paths,
-		selectedNodeId, edgeStartNodeId, isEdgeMode,
-		lineColor, lineWidth, lineStyle,
-		markerColor, markerSize, markerType, markerIconUrl, markerIconOffsetX, markerIconOffsetY,
-	} );
-	const dragging   = useRef< { nodeId: number; startX: number; startY: number } | null >( null );
-	const mousePos   = useRef< { x: number; y: number } | null >( null );
-	const animFrame  = useRef< number >( 0 );
+interface Props {
+	/** Line style, marker and map layers of the story. */
+	story: StorySettings;
+	mapData: MapRenderData | null;
+	nodes: StoryNode[];
+	edges: StoryEdge[];
+	paths: StoryPath[];
+	selectedNodeId?: number | null;
+	/** Draws a line from this node to the mouse. */
+	edgeStartNodeId?: number | null;
+	/** Shape of the mouse pointer beside the nodes. */
+	cursor?: 'default' | 'crosshair';
+	/** Leave out for a picture that cannot be edited. */
+	handlers?: StoryCanvasHandlers;
+}
 
-	const canvasW = mapData?.width        ?? 900;
+const NO_OBJECTS: MapObjectRef[] = [];
+const NO_AREAS: MapAreaRef[] = [];
+
+/**
+ * Draws a story on its map.
+ *
+ * @param {Object}      props
+ * @param {Object}      props.story
+ * @param {Object|null} props.mapData
+ * @param {Array}       props.nodes
+ * @param {Array}       props.edges
+ * @param {Array}       props.paths
+ * @param {number|null} props.selectedNodeId
+ * @param {number|null} props.edgeStartNodeId
+ * @param {string}      props.cursor
+ * @param {Object}      props.handlers
+ */
+export default function StoryCanvas( {
+	story,
+	mapData,
+	nodes,
+	edges,
+	paths,
+	selectedNodeId = null,
+	edgeStartNodeId = null,
+	cursor = 'default',
+	handlers,
+}: Props ) {
+	const canvasRef = useRef< HTMLCanvasElement >( null );
+	const mapObjects = mapData?.objects ?? NO_OBJECTS;
+	const { markerIconUrl } = story;
+	const state: DrawState = {
+		...story,
+		layers: {
+			areas: story.showAreas,
+			objects: story.showObjects,
+			labels: story.showLabels,
+		},
+		mapData,
+		mapObjects,
+		mapAreas: mapData?.areas ?? NO_AREAS,
+		nodes,
+		edges,
+		paths,
+		selectedNodeId,
+		edgeStartNodeId,
+	};
+	const stateRef = useRef( state );
+	const dragging = useRef< {
+		nodeId: number;
+		startX: number;
+		startY: number;
+	} | null >( null );
+	const isPressed = useRef( false );
+	const mousePos = useRef< { x: number; y: number } | null >( null );
+	const animFrame = useRef< number >( 0 );
+
+	const canvasW = mapData?.width ?? 900;
 	const canvasH = mapData
 		? mapCanvasHeight( mapData.width, mapData.aspectRatio )
 		: 600;
 
-	// Keep stateRef current and sync cursor whenever isEdgeMode changes.
+	// Keep stateRef current and sync the cursor when the tool changes.
 	useEffect( () => {
-		stateRef.current = {
-			layers,
-			mapData, mapObjects, mapAreas, nodes, edges, paths,
-			selectedNodeId, edgeStartNodeId, isEdgeMode,
-			lineColor, lineWidth, lineStyle,
-			markerColor, markerSize, markerType, markerIconUrl, markerIconOffsetX, markerIconOffsetY,
-		};
-		if ( canvasRef.current && ! dragging.current ) {
-			canvasRef.current.style.cursor = isEdgeMode ? 'crosshair' : 'default';
+		stateRef.current = state;
+		if ( ! dragging.current ) {
+			setCursor( cursor );
 		}
 	} );
 
@@ -98,7 +140,7 @@ export default function StoryCanvas( {
 		drawStory( ctx, W, H, s );
 
 		// Pending edge overlay.
-		if ( s.isEdgeMode && s.edgeStartNodeId !== null && mousePos.current ) {
+		if ( s.edgeStartNodeId !== null && mousePos.current ) {
 			const fromNode = s.nodes.find( ( n ) => n.id === s.edgeStartNodeId );
 			if ( fromNode ) {
 				drawPendingEdge( ctx, W, H, fromNode, mousePos.current.x, mousePos.current.y, s.lineColor );
@@ -125,44 +167,46 @@ export default function StoryCanvas( {
 		};
 	}
 
-	function setCursor( cursor: string ) {
-		if ( canvasRef.current ) canvasRef.current.style.cursor = cursor;
+	function setCursor( value: string ) {
+		if ( canvasRef.current ) canvasRef.current.style.cursor = value;
 	}
 
-	// ── Mouse handlers ────────────────────────────────────────────────────────
+	// ── Pointer handlers ──────────────────────────────────────────────────────
 
-	function handleMouseDown( e: React.MouseEvent< HTMLCanvasElement > ) {
-		if ( e.button !== 0 ) return;
+	function handlePointerDown( e: React.PointerEvent< HTMLCanvasElement > ) {
+		if ( ! handlers || e.button !== 0 ) return;
 		const { x, y } = getCanvasCoords( e );
 		const canvas   = canvasRef.current!;
 		const s        = stateRef.current;
 
+		isPressed.current = true;
 		const nodeId = getNodeAtPoint( x, y, s.nodes, canvas.width, canvas.height );
 		if ( nodeId !== null ) {
 			dragging.current = { nodeId, startX: x, startY: y };
+			// The toolbar floats on the canvas; the drag goes on below it.
+			canvas.setPointerCapture( e.pointerId );
 			setCursor( 'grabbing' );
 		}
 	}
 
-	function handleMouseMove( e: React.MouseEvent< HTMLCanvasElement > ) {
+	function handlePointerMove( e: React.PointerEvent< HTMLCanvasElement > ) {
+		if ( ! handlers ) return;
 		const { x, y } = getCanvasCoords( e );
 		mousePos.current = { x, y };
 
-		if ( dragging.current ) return; // cursor already 'grabbing'
+		// While dragging the cursor is already 'grabbing'.
+		if ( dragging.current || cursor !== 'default' ) return;
 
 		const canvas = canvasRef.current!;
 		const s      = stateRef.current;
-
-		if ( s.isEdgeMode ) {
-			setCursor( 'crosshair' );
-			return;
-		}
 		const nodeId = getNodeAtPoint( x, y, s.nodes, canvas.width, canvas.height );
 		setCursor( nodeId !== null ? 'grab' : 'default' );
 	}
 
-	function handleMouseUp( e: React.MouseEvent< HTMLCanvasElement > ) {
-		if ( e.button !== 0 ) return;
+	function handlePointerUp( e: React.PointerEvent< HTMLCanvasElement > ) {
+		// Released here after a press elsewhere, e.g. while selecting text.
+		if ( ! handlers || e.button !== 0 || ! isPressed.current ) return;
+		isPressed.current = false;
 		const { x, y } = getCanvasCoords( e );
 		const canvas   = canvasRef.current!;
 		const s        = stateRef.current;
@@ -176,41 +220,48 @@ export default function StoryCanvas( {
 			if ( Math.sqrt( dx * dx + dy * dy ) > 4 ) {
 				const nx = Math.max( 0, Math.min( 1, x / canvas.width  ) );
 				const ny = Math.max( 0, Math.min( 1, y / canvas.height ) );
-				onNodeDragEnd( nodeId, nx, ny );
+				handlers.onNodeDragEnd( nodeId, nx, ny );
 			} else {
 				// Short movement = click: select the node.
-				onNodeClick( nodeId );
+				handlers.onNodeClick( nodeId );
 			}
 
 			// Restore hover cursor.
 			const hoverNodeId = getNodeAtPoint( x, y, s.nodes, canvas.width, canvas.height );
-			setCursor( s.isEdgeMode ? 'crosshair' : hoverNodeId !== null ? 'grab' : 'default' );
+			setCursor( cursor === 'default' && hoverNodeId !== null ? 'grab' : cursor );
 			return;
 		}
 
 		const nodeId = getNodeAtPoint( x, y, s.nodes, canvas.width, canvas.height );
 		if ( nodeId !== null ) {
-			onNodeClick( nodeId );
+			handlers.onNodeClick( nodeId );
 			return;
 		}
 
 		const edgeId = getEdgeAtPoint( x, y, s.edges, s.nodes, canvas.width, canvas.height );
 		if ( edgeId !== null ) {
-			onEdgeClick( edgeId );
+			handlers.onEdgeClick( edgeId );
 			return;
 		}
 
 		// Empty canvas click — add node or cancel edge mode.
 		const nx = Math.max( 0, Math.min( 1, x / canvas.width  ) );
 		const ny = Math.max( 0, Math.min( 1, y / canvas.height ) );
-		onCanvasClick( nx, ny );
+		handlers.onCanvasClick( nx, ny );
 	}
 
-	function handleMouseLeave() {
+	function handlePointerLeave() {
 		mousePos.current = null;
 		if ( ! dragging.current ) {
-			setCursor( stateRef.current.isEdgeMode ? 'crosshair' : 'default' );
+			isPressed.current = false;
+			setCursor( cursor );
 		}
+	}
+
+	// On a touch screen: the browser took the gesture for scrolling.
+	function handlePointerCancel() {
+		dragging.current = null;
+		isPressed.current = false;
 	}
 
 	return (
@@ -218,11 +269,11 @@ export default function StoryCanvas( {
 			ref={ canvasRef }
 			width={ canvasW }
 			height={ canvasH }
-			style={ { maxWidth: '100%', height: 'auto', display: 'block' } }
-			onMouseDown={ handleMouseDown }
-			onMouseMove={ handleMouseMove }
-			onMouseUp={ handleMouseUp }
-			onMouseLeave={ handleMouseLeave }
+			onPointerDown={ handlePointerDown }
+			onPointerMove={ handlePointerMove }
+			onPointerUp={ handlePointerUp }
+			onPointerLeave={ handlePointerLeave }
+			onPointerCancel={ handlePointerCancel }
 		/>
 	);
 }

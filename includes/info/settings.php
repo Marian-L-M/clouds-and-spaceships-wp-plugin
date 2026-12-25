@@ -21,6 +21,7 @@ add_filter('clouansp_admin_tabs', function (array $tabs): array {
         'capability' => 'manage_options',
         'callback'   => 'clouansp_info_render_tab',
         'priority'   => 10,
+        'icon'       => 'dashicons-info-outline',
     ];
     return $tabs;
 });

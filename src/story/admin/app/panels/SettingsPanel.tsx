@@ -1,281 +1,160 @@
 import {
-	BaseControl,
-	Button,
-	CheckboxControl,
-	Flex,
-	FlexBlock,
-	FlexItem,
 	TextControl,
 	TextareaControl,
+	ToggleControl,
 } from '@wordpress/components';
-import { image as imageIcon, trash } from '@wordpress/icons';
 import { __ } from '@wordpress/i18n';
 
+import Callout from '../../../../shared/admin/Callout';
+import ImageField from '../../../../shared/admin/ImageField';
+import { SidePanel } from '../../../../shared/admin/ModeLayout';
+import Section from '../../../../shared/admin/Section';
+import MapLayerFields from '../shared/MapLayerFields';
 import MapPicker from '../shared/MapPicker';
 import MarkerControls from '../shared/MarkerControls';
-import MediaSelectButton from '../shared/MediaSelectButton';
 
+import type { ReactNode } from 'react';
 import type { StorySettings } from '../../../types';
 
 interface Props {
 	settings: StorySettings;
-	onChange: ( s: StorySettings ) => void;
+	/** Whether the story has a map that visitors cannot see. */
+	isMapHidden: boolean;
+	onChange: ( changes: Partial< StorySettings > ) => void;
 	onMapChange: ( mapId: number | null, mapTitle: string ) => void;
+	/** Remark at the end of the form. */
+	note?: ReactNode;
 }
 
 export default function SettingsPanel( {
 	settings,
+	isMapHidden,
 	onChange,
 	onMapChange,
+	note,
 }: Props ) {
-	function set< K extends keyof StorySettings >(
-		key: K,
-		value: StorySettings[ K ]
-	) {
-		onChange( { ...settings, [ key ]: value } );
-	}
-
 	return (
-		<div className="clouansp-panel clouansp-settings-panel">
-			<h2>{ __( 'Story Settings', 'clouds-and-spaceships' ) }</h2>
-
-			<div className="clouansp-grid clouansp-grid__24">
-				<Flex
-					className={ 'clouansp-grid__span-2' }
-					direction={ 'column' }
-					gap={ 4 }
-				>
-					<FlexItem>
-						<TextControl
-							label={ __( 'Title', 'clouds-and-spaceships' ) }
-							value={ settings.title }
-							onChange={ ( v ) => set( 'title', v ) }
-							__next40pxDefaultSize
-						/>
-					</FlexItem>
-					<FlexItem>
-						<TextareaControl
-							label={ __(
-								'Description',
-								'clouds-and-spaceships'
-							) }
-							help={ __(
-								'Short summary shown in story listings.',
-								'clouds-and-spaceships'
-							) }
-							rows={ 3 }
-							value={ settings.description }
-							onChange={ ( v ) => set( 'description', v ) }
-						/>
-					</FlexItem>
-					<FlexItem>
-						<BaseControl
-							id="clouansp-story-map"
-							label={ __( 'Map', 'clouds-and-spaceships' ) }
-							help={ __(
-								'The story canvas overlays this map. Its objects, areas and labels stay read-only here, and keep their infoboxes on the frontend.',
-								'clouds-and-spaceships'
-							) }
-						>
-							<MapPicker
-								mapId={ settings.mapId }
-								mapTitle={ settings.mapTitle }
-								onChange={ onMapChange }
-							/>
-						</BaseControl>
-					</FlexItem>
-					{ settings.mapId && (
-						<FlexItem>
-							<BaseControl
-								id="clouansp-story-layers"
-								label={ __(
-									'Map layers',
-									'clouds-and-spaceships'
-								) }
-								help={ __(
-									'Default display toggle settings for map elements on story for the reader.',
-									'clouds-and-spaceships'
-								) }
-							>
-								<Flex direction={ 'column' } gap={ 2 }>
-									<CheckboxControl
-										label={ __(
-											'Show areas',
-											'clouds-and-spaceships'
-										) }
-										checked={ settings.showAreas }
-										onChange={ ( v ) =>
-											set( 'showAreas', v )
-										}
-									/>
-									<CheckboxControl
-										label={ __(
-											'Show objects',
-											'clouds-and-spaceships'
-										) }
-										checked={ settings.showObjects }
-										onChange={ ( v ) =>
-											set( 'showObjects', v )
-										}
-									/>
-									<CheckboxControl
-										label={ __(
-											'Show labels',
-											'clouds-and-spaceships'
-										) }
-										checked={ settings.showLabels }
-										onChange={ ( v ) =>
-											set( 'showLabels', v )
-										}
-									/>
-								</Flex>
-							</BaseControl>
-						</FlexItem>
+		<SidePanel title={ __( 'Settings', 'clouds-and-spaceships' ) }>
+			<Section title={ __( 'Basics', 'clouds-and-spaceships' ) }>
+				<TextControl
+					__next40pxDefaultSize
+					label={ __( 'Title', 'clouds-and-spaceships' ) }
+					value={ settings.title }
+					onChange={ ( v ) => onChange( { title: v } ) }
+				/>
+				<TextareaControl
+					label={ __( 'Description', 'clouds-and-spaceships' ) }
+					help={ __(
+						'Short summary shown in story listings.',
+						'clouds-and-spaceships'
 					) }
+					rows={ 3 }
+					value={ settings.description }
+					onChange={ ( v ) => onChange( { description: v } ) }
+				/>
+			</Section>
 
-					<FlexItem>
-						<BaseControl
-							id="clouansp-story-frontend"
-							label={ __(
-								'Reader Settings',
-								'clouds-and-spaceships'
-							) }
-							help={ __(
-								'Story settings for public reader. Off by default.',
-								'clouds-and-spaceships'
-							) }
-						>
-							<Flex>
-								<CheckboxControl
-									label={ __(
-										'Disable Area/Object/Label click',
-										'clouds-and-spaceships'
-									) }
-									help={ __(
-										'Disable linked map elements opening the infobox on click. Clicking story nodes will still open the story modal.',
-										'clouds-and-spaceships'
-									) }
-									checked={ settings.disableMapClick }
-									onChange={ ( v ) =>
-										set( 'disableMapClick', v )
-									}
-								/>
-								<CheckboxControl
-									label={ __(
-										'Hide the sub-story sidewindow',
-										'clouds-and-spaceships'
-									) }
-									help={ __(
-										'Removes the list of substories to the side of the map.Clicking story nodes will still open the story modal.',
-										'clouds-and-spaceships'
-									) }
-									checked={ settings.hideWindow }
-									onChange={ ( v ) => set( 'hideWindow', v ) }
-								/>
-							</Flex>
-						</BaseControl>
-					</FlexItem>
-				</Flex>
-
-				<div className="clouansp-grid__group clouansp-grid__span-1">
-					<BaseControl
-						id="clouansp-story-thumbnail"
-						label={ __( 'Thumbnail', 'clouds-and-spaceships' ) }
-						help={ __(
-							'Used as the story’s featured image.',
+			<Section title={ __( 'Map', 'clouds-and-spaceships' ) }>
+				<MapPicker
+					mapId={ settings.mapId }
+					mapTitle={ settings.mapTitle }
+					onChange={ onMapChange }
+					help={ __(
+						'The story is drawn on top of this map. Areas, objects and labels stay read-only here and keep their infoboxes on the published story.',
+						'clouds-and-spaceships'
+					) }
+				/>
+				{ isMapHidden && (
+					<Callout tone="warning">
+						{ __(
+							'This map is not published. Visitors see the story without it until you publish the map.',
 							'clouds-and-spaceships'
 						) }
-					>
-						{ settings.thumbnailUrl && (
-							<div style={ { marginBottom: 8 } }>
-								<img
-									src={ settings.thumbnailUrl }
-									alt=""
-									style={ {
-										maxWidth: 240,
-										maxHeight: 160,
-										display: 'block',
-										borderRadius: 4,
-										border: '1px solid #ddd',
-									} }
-								/>
-							</div>
-						) }
-						<Flex gap={ 1 } align="center" justify="start">
-							<MediaSelectButton
-								title={ __(
-									'Select Story Thumbnail',
-									'clouds-and-spaceships'
-								) }
-								value={ settings.thumbnailId }
-								allowedTypes={ [ 'image' ] }
-								icon={ imageIcon }
-								onSelect={ ( att ) =>
-									onChange( {
-										...settings,
-										thumbnailId: att.id,
-										thumbnailUrl: att.url,
-									} )
-								}
-							>
-								{ settings.thumbnailId
-									? __(
-											'Change thumbnail',
-											'clouds-and-spaceships'
-									  )
-									: __(
-											'Set thumbnail',
-											'clouds-and-spaceships'
-									  ) }
-							</MediaSelectButton>
-							{ settings.thumbnailId && (
-								<Button
-									variant="secondary"
-									isDestructive
-									icon={ trash }
-									label={ __(
-										'Remove thumbnail',
-										'clouds-and-spaceships'
-									) }
-									onClick={ () =>
-										onChange( {
-											...settings,
-											thumbnailId: null,
-											thumbnailUrl: '',
-										} )
-									}
-								/>
-							) }
-						</Flex>
-					</BaseControl>
-				</div>
-				<div className="clouansp-grid__group clouansp-grid__span-2">
-					<BaseControl
-						id="clouansp-story-marker"
-						label={ __(
-							'Active node marker',
-							'clouds-and-spaceships'
-						) }
-						help={ __(
-							'Global defaults. Can be overridden on per-path and per-node level.',
-							'clouds-and-spaceships'
-						) }
-					>
-						<MarkerControls
-							markerType={ settings.markerType }
-							markerColor={ settings.markerColor }
-							markerSize={ settings.markerSize }
-							markerIconId={ settings.markerIconId }
-							markerIconUrl={ settings.markerIconUrl }
-							markerIconOffsetX={ settings.markerIconOffsetX }
-							markerIconOffsetY={ settings.markerIconOffsetY }
-							onChange={ ( updates ) =>
-								onChange( { ...settings, ...updates } )
-							}
+					</Callout>
+				) }
+				{ settings.mapId && (
+					<fieldset className="clouansp-check-group">
+						<legend>
+							{ __( 'Map layers', 'clouds-and-spaceships' ) }
+						</legend>
+						<MapLayerFields
+							settings={ settings }
+							onChange={ onChange }
 						/>
-					</BaseControl>
-				</div>
-			</div>
-		</div>
+					</fieldset>
+				) }
+			</Section>
+
+			{ /* Both are stored the other way around: "disable the click"
+			     and "hide the list". */ }
+			<Section title={ __( 'Reader', 'clouds-and-spaceships' ) }>
+				<ToggleControl
+					label={ __(
+						'Map elements are clickable',
+						'clouds-and-spaceships'
+					) }
+					help={ __(
+						'Lets readers open infoboxes from areas, objects and labels.',
+						'clouds-and-spaceships'
+					) }
+					checked={ ! settings.disableMapClick }
+					onChange={ ( v ) => onChange( { disableMapClick: ! v } ) }
+				/>
+				<ToggleControl
+					label={ __(
+						'Show substory list beside the map',
+						'clouds-and-spaceships'
+					) }
+					help={ __(
+						'Story nodes stay clickable either way.',
+						'clouds-and-spaceships'
+					) }
+					checked={ ! settings.hideWindow }
+					onChange={ ( v ) => onChange( { hideWindow: ! v } ) }
+				/>
+			</Section>
+
+			<Section
+				title={ __(
+					'Active node marker',
+					'clouds-and-spaceships'
+				) }
+			>
+				<MarkerControls
+					markerType={ settings.markerType }
+					markerColor={ settings.markerColor }
+					markerSize={ settings.markerSize }
+					markerIconId={ settings.markerIconId }
+					markerIconUrl={ settings.markerIconUrl }
+					markerIconOffsetX={ settings.markerIconOffsetX }
+					markerIconOffsetY={ settings.markerIconOffsetY }
+					onChange={ onChange }
+				/>
+				<p className="clouansp-help">
+					{ __(
+						'Default for all nodes. Paths and single nodes can override it.',
+						'clouds-and-spaceships'
+					) }
+				</p>
+			</Section>
+
+			<Section title={ __( 'Thumbnail', 'clouds-and-spaceships' ) }>
+				<ImageField
+					imageId={ settings.thumbnailId ?? 0 }
+					imageUrl={ settings.thumbnailUrl }
+					title={ __(
+						'Select story thumbnail',
+						'clouds-and-spaceships'
+					) }
+					onChange={ ( att ) =>
+						onChange( {
+							thumbnailId: att ? att.id : null,
+							thumbnailUrl: att ? att.url : '',
+						} )
+					}
+				/>
+			</Section>
+			{ note && <div className="clouansp-panel__note">{ note }</div> }
+		</SidePanel>
 	);
 }

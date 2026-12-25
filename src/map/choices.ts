@@ -93,3 +93,27 @@ export const SHAPE_TYPES: { value: ShapeType; label: string }[] = [
 ];
 
 export const SHAPE_TYPE_DEFAULT: ShapeType = 'POLYGON';
+
+// ── Label placements ──────────────────────────────────────────────────────────
+// Keep in sync with the enum in clouansp_map_suite_label_rest_args() in
+// includes/map/admin/api.php.
+
+const LABEL_PLACEMENT_CHOICES = [
+	{
+		value: 'centered',
+		label: __( 'Centered on point', 'clouds-and-spaceships' ),
+	},
+	{
+		value: 'indicator',
+		label: __( 'Indicator (line and dot)', 'clouds-and-spaceships' ),
+	},
+] as const;
+
+export type LabelPlacement =
+	( typeof LABEL_PLACEMENT_CHOICES )[ number ][ 'value' ];
+
+export const LABEL_PLACEMENTS: { value: LabelPlacement; label: string }[] = [
+	...LABEL_PLACEMENT_CHOICES,
+];
+
+export const LABEL_PLACEMENT_DEFAULT: LabelPlacement = 'centered';

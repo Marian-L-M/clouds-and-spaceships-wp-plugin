@@ -1,86 +1,258 @@
-.clouansp-transfer {
-	max-width: 960px;
+@use "../../shared/scss/tokens" as *;
 
-	.components-panel__body {
-		background: #fff;
-		border: 1px solid #dcdcde;
-		margin-bottom: -1px;
-	}
+// ─────────────────────────────────────────────────────────────────────────────
+// Import / Export. Cards, columns, number tiles and callouts come from the
+// settings stylesheet (src/admin-settings/index.scss), which loads on this tab
+// as well. Only what no other tab has is here.
+// ─────────────────────────────────────────────────────────────────────────────
 
-	.components-notice {
-		margin: 16px 0;
-	}
+// The rule compares the "ul" of unrelated components.
+// stylelint-disable no-descending-specificity
 
-	form {
-		margin-top: 16px;
-	}
-}
-
-.clouansp-transfer__items {
-	max-height: 320px;
-	overflow-y: auto;
-	margin: 8px 0 0;
-	padding-left: 24px;
-
-	li {
-		margin-bottom: 6px;
-	}
-}
-
-.clouansp-transfer__deps {
-	list-style: disc;
-	padding-left: 20px;
-}
-
-.clouansp-transfer__muted {
-	color: #646970;
-}
-
-.clouansp-transfer__actions {
+.clouansp-transfer,
+.clouansp-transfer-import {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	align-items: center;
-	margin-top: 8px;
-}
+	flex-direction: column;
+	gap: $space-10;
 
-.clouansp-transfer__details {
-	margin: 8px 0;
-
-	summary {
-		cursor: pointer;
-		font-weight: 600;
-	}
-
-	ul {
-		list-style: disc;
-		padding-left: 24px;
+	> .components-notice {
+		margin: 0;
 	}
 }
 
-.clouansp-transfer__refs {
-	margin: 0 0 16px;
+// ── Export: content types ────────────────────────────────────────────────────
 
-	> li {
-		background: #fff;
-		border: 1px solid #dcdcde;
-		border-left: 4px solid #00a32a;
-		padding: 8px 12px;
-		margin-bottom: 8px;
+.clouansp-transfer-types {
+	margin-block-start: $space-10;
+}
 
-		&.is-unresolved {
-			border-left-color: #dba617;
+.clouansp-transfer-type {
+	padding-block: $space-10;
+	border-block-start: 1px solid $color-border;
+
+	&:last-child {
+		padding-block-end: 0;
+	}
+
+	&__row {
+		display: flex;
+		align-items: center;
+		gap: $space-07;
+		min-height: 24px;
+	}
+
+	&__count {
+		margin-inline-start: auto;
+		color: $color-text-muted;
+	}
+
+	&__items {
+		display: grid;
+		gap: $space-07;
+		max-height: 320px;
+		margin: $space-07 0 0;
+		padding: $space-02 $space-02 $space-02 28px;
+		overflow-y: auto;
+
+		&[hidden] {
+			display: none;
+		}
+
+		li {
+			margin: 0;
 		}
 	}
 }
 
-.clouansp-transfer__picker {
+// ── Export: summary ──────────────────────────────────────────────────────────
+
+.clouansp-transfer-summary {
+	display: grid;
+	gap: $space-10;
+	justify-items: start;
+
+	// Beside a long list the button has to stay in reach.
+	@media (min-width: $bp-compact) {
+		position: sticky;
+		inset-block-start: 48px;
+	}
+
+	> .clouansp-transfer-summary__total {
+		margin: 0;
+		font-size: fluid(18px, 20px);
+		font-weight: 600;
+		line-height: 28px;
+	}
+
+	.clouansp-callout {
+		box-sizing: border-box;
+		width: 100%;
+		margin: 0;
+		overflow-wrap: anywhere;
+
+		p {
+			margin: 0;
+		}
+
+		ul {
+			max-height: 200px;
+			margin: $space-05 0 0;
+			overflow-y: auto;
+		}
+
+		li {
+			margin: 0 0 $space-02;
+		}
+	}
+
+	form,
+	form .components-button.has-icon.has-text {
+		justify-content: center;
+		width: 100%;
+	}
+}
+
+// ── Import ───────────────────────────────────────────────────────────────────
+
+.clouansp-transfer-drop {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: $space-05;
+	min-height: 220px;
+	margin-block-start: $space-10;
+	padding: $space-10;
+	box-sizing: border-box;
+	border: 1px solid $color-border-control;
+	border-radius: $radius;
+	background: $color-surface-subtle;
+	text-align: center;
+
+	> svg {
+		fill: $color-text-soft;
+	}
+
+	> span {
+		font-size: 12px;
+		color: $color-text-muted;
+	}
+}
+
+.clouansp-transfer-import {
+
+	.clouansp-stats,
+	.clouansp-callout {
+		margin-block-start: $space-10;
+	}
+
+	&__actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: $space-05;
+	}
+}
+
+.clouansp-transfer-details {
+	margin-block-start: $space-07;
+
+	summary {
+		width: fit-content;
+		font-weight: 600;
+		cursor: pointer;
+
+		&:focus-visible {
+
+			@include focus-ring;
+		}
+	}
+
+	ul {
+		max-height: 260px;
+		margin: $space-05 0 0;
+		padding-inline-start: $space-15;
+		overflow-y: auto;
+		list-style: disc;
+	}
+}
+
+.clouansp-transfer-failures {
+	margin: 0;
+	padding-inline-start: $space-15;
+	list-style: disc;
+}
+
+// ── Links to reconnect ───────────────────────────────────────────────────────
+// One row each: what is linked on the left, its state and actions on the right.
+
+.clouansp-transfer-refs {
+	margin: $space-10 0 0;
+}
+
+.clouansp-transfer-ref {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: $space-05 $space-10;
+	margin: 0;
+	padding-block: $space-10;
+	border-block-start: 1px solid $color-border;
+
+	&:last-child {
+		padding-block-end: 0;
+	}
+
+	&__text {
+		display: grid;
+		flex: 1 1 280px;
+		gap: $space-02;
+		overflow-wrap: anywhere;
+
+		span {
+			font-size: 12px;
+			color: $color-text-muted;
+		}
+	}
+
+	&__actions {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: $space-05;
+	}
+
+	&__state {
+		display: flex;
+		align-items: center;
+		gap: $space-05;
+		margin-inline-end: $space-05;
+
+		svg {
+			flex-shrink: 0;
+		}
+
+		&.is-connected svg {
+			fill: $color-success-text;
+		}
+
+		&.is-unresolved svg {
+			fill: $color-warning-text;
+		}
+	}
+}
+
+.clouansp-transfer-picker {
+	flex: 1 1 320px;
 	max-width: 480px;
-	margin-top: 8px;
 
 	ul {
 		max-height: 220px;
+		margin: $space-05 0;
 		overflow-y: auto;
-		margin: 8px 0;
+	}
+
+	&__type {
+		color: $color-text-muted;
 	}
 }

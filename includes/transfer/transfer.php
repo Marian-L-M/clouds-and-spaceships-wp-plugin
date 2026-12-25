@@ -42,12 +42,27 @@ add_filter('clouansp_admin_tabs', function (array $tabs): array {
 		'capability' => 'manage_options',
 		'callback'   => 'clouansp_transfer_render_tab',
 		'priority'   => 50,
+		'icon'       => 'dashicons-download',
 	];
 	return $tabs;
 });
 
 function clouansp_transfer_render_tab(): void {
-	echo '<div id="clouansp-transfer-root"></div>';
+	?>
+	<div class="clouansp-settings-page">
+		<div class="clouansp-settings-page__header">
+			<div>
+				<h1><?php esc_html_e('Import / Export', 'clouds-and-spaceships'); ?></h1>
+				<p class="clouansp-settings-page__intro">
+					<?php esc_html_e('Move wikis, glossary terms, maps, stories and icons between sites. Settings are never included.', 'clouds-and-spaceships'); ?>
+				</p>
+			</div>
+		</div>
+		<hr class="wp-header-end">
+
+		<div id="clouansp-transfer-root"></div>
+	</div>
+	<?php
 }
 
 function clouansp_transfer_enqueue_assets(string $hook): void {
@@ -64,6 +79,7 @@ function clouansp_transfer_enqueue_assets(string $hook): void {
 		['wp-components'],
 		$asset['version']
 	);
+	wp_style_add_data('clouansp-transfer-admin', 'rtl', 'replace');
 	wp_enqueue_script(
 		'clouansp-transfer-admin',
 		CLOUANSP_URL . 'build/transfer-admin/index.js',

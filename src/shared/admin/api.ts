@@ -19,6 +19,13 @@ export function createApiFetch( namespace: string ) {
 			path: namespace + path,
 			method,
 			data,
+		} ).catch( ( err ) => {
+			// Already gone, for example because the answer to an earlier try
+			// got lost. That is what was asked for.
+			if ( method === 'DELETE' && err?.code === 'not_found' ) {
+				return undefined as T;
+			}
+			throw err;
 		} );
 	};
 }

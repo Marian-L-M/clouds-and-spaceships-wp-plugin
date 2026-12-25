@@ -4,7 +4,7 @@
  * Plugin Name:       Clouds and Spaceships
  * Plugin URI:        https://cloudsandspaceships.com/
  * Description:       A suite for Worldbuilders, Storytellers, and Mapmakers - Turn an image into an interactive canvas to create informational maps and stories, which can be linked with wiki articles and glossaries.
- * Version:           1.0.0
+ * Version:           2.0.0
  * Requires at least: 6.8
  * Requires PHP:      8.0
  * Author:            Marian Maschke
@@ -21,7 +21,7 @@ if (! defined('ABSPATH')) {
 	exit;
 }
 
-define('CLOUANSP_VERSION', '1.0.0');
+define('CLOUANSP_VERSION', '2.0.0');
 define('CLOUANSP_DB_VERSION', '1.0.0');
 define('CLOUANSP_DIR', plugin_dir_path(__FILE__));
 define('CLOUANSP_URL', plugin_dir_url(__FILE__));
@@ -36,6 +36,8 @@ define('CLOUANSP_STORY_PAGE_SETTINGS_SUBSTORIES', 'clouansp-settings-substories'
 
 // Shared foundations
 require_once CLOUANSP_DIR . 'includes/settings-page.php';
+require_once CLOUANSP_DIR . 'includes/settings-components.php';
+require_once CLOUANSP_DIR . 'includes/admin-list.php';
 require_once CLOUANSP_DIR . 'includes/capabilities.php';
 require_once CLOUANSP_DIR . 'includes/archive.php';
 require_once CLOUANSP_DIR . 'includes/cache.php';

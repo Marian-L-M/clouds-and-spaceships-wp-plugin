@@ -11,53 +11,48 @@ defined('ABSPATH') || exit;
 
 $clouansp_delete_icons_on_uninstall = (bool) get_option('clouansp_map_suite_delete_icons_on_uninstall', false);
 ?>
-<div class="clouansp-settings-page clouansp-icon-library">
+<div class="clouansp-settings-page">
 
 	<div class="clouansp-settings-page__header">
-		<h1><?php esc_html_e('Icon Library', 'clouds-and-spaceships'); ?></h1>
+		<div>
+			<h1><?php esc_html_e('Icon library', 'clouds-and-spaceships'); ?></h1>
+			<p class="clouansp-settings-page__intro">
+				<?php esc_html_e('SVG icons for map objects and story nodes. Uploads are sanitized and also appear in the Media Library.', 'clouds-and-spaceships'); ?>
+			</p>
+		</div>
+		<!-- "Add icon", rendered by the icon library app. -->
+		<div class="clouansp-settings-page__actions" id="clouansp-icons-actions"></div>
 	</div>
+	<hr class="wp-header-end">
 
-	<p class="clouansp-settings-page__intro">
-		<?php esc_html_e('SVG icons only (sanitized on upload). Icons uploaded here will be tracked for maps and stories, but will also appear in the global Media Library.', 'clouds-and-spaceships'); ?>
-	</p>
+	<?php
+	if (isset($_GET['settings-saved'])) {
+		clouansp_admin_render_success_notice(__('Settings saved.', 'clouds-and-spaceships'));
+	}
+	?>
 
 	<div id="clouansp-icons-root"></div>
 
-	<?php if (isset($_GET['settings-saved'])) : ?>
-		<div class="notice notice-success is-dismissible">
-			<p><?php esc_html_e('Settings saved.', 'clouds-and-spaceships'); ?></p>
+	<form method="post" class="clouansp-settings-form" autocomplete="off">
+		<?php wp_nonce_field('clouansp_map_save_icon_settings'); ?>
+		<input type="hidden" name="clouansp_map_action" value="save_icon_settings" />
+
+		<!-- ── Danger zone ──────────────────────────────────────────── -->
+		<div class="clouansp-danger-zone">
+			<h2><?php esc_html_e('Danger zone', 'clouds-and-spaceships'); ?></h2>
+			<?php
+			clouansp_admin_render_checkbox([
+				'id'      => 'clouansp_delete_icons_on_uninstall',
+				'name'    => 'delete_icons_on_uninstall',
+				'checked' => $clouansp_delete_icons_on_uninstall,
+				'label'   => __('Delete all icons from the Media Library when the plugin is deleted', 'clouds-and-spaceships'),
+				'help'    => __('Also removes icons that are used elsewhere on the site.', 'clouds-and-spaceships'),
+				'toggle'  => false,
+			]);
+			?>
 		</div>
-	<?php endif; ?>
 
-	<!-- ── Danger Zone ──────────────────────────────────────────────────────── -->
-	<div class="clouansp-danger-zone">
-		<h2><?php esc_html_e('Danger Zone', 'clouds-and-spaceships'); ?></h2>
-		<form method="post">
-			<?php wp_nonce_field('clouansp_map_save_icon_settings'); ?>
-			<input type="hidden" name="clouansp_map_action" value="save_icon_settings" />
-
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row"><?php esc_html_e('Uninstall behaviour', 'clouds-and-spaceships'); ?></th>
-					<td>
-						<label class="clouansp-text-danger">
-							<input
-								type="checkbox"
-								name="delete_icons_on_uninstall"
-								value="1"
-								<?php checked($clouansp_delete_icons_on_uninstall); ?>
-							/>
-							<?php esc_html_e('Delete all icons from the Media Library when this plugin is uninstalled', 'clouds-and-spaceships'); ?>
-						</label>
-						<p class="description">
-							<?php esc_html_e('Will remove icons even if they are still used elsewhere on the site.', 'clouds-and-spaceships'); ?>
-						</p>
-					</td>
-				</tr>
-			</table>
-
-			<?php submit_button(__('Save Settings', 'clouds-and-spaceships'), 'secondary'); ?>
-		</form>
-	</div>
+		<?php clouansp_admin_render_save_bar(); ?>
+	</form>
 
 </div>

@@ -1,238 +1,197 @@
-import {
-	Button,
-	Flex,
-	FlexBlock,
-	FlexItem,
-	Popover,
-} from '@wordpress/components';
-import { useEffect, useRef, useState } from '@wordpress/element';
-import { plus } from '@wordpress/icons';
 import { __ } from '@wordpress/i18n';
-
-import LabelsCanvas from '../canvases/LabelsCanvas';
-import type { LabelGeometry } from '../canvases/LabelsCanvas';
-import LabelsList from '../lists/LabelsList';
+import type { ReactNode } from 'react';
 import { settingsToDrawState } from '../../canvas';
-import { defaultLabelFormData, collectLabelPayload } from '../forms/LabelForm';
-import { useCanvasKeyboard, createDebouncedNudge } from '../useCanvasKeyboard';
-import type { MapSettings, MapLabel, LabelSavePayload } from '../../../types';
+import LabelsCanvas, { type LabelGeometry } from '../canvases/LabelsCanvas';
+import { collectLabelPayload, defaultLabelFormData } from '../forms/LabelForm';
+import LabelsList from '../lists/LabelsList';
+import { POINT_SHORTCUTS } from '../shortcuts';
+import { useCanvasKeyboard } from '../../../../shared/admin/useCanvasKeyboard';
+import type { ItemList } from '../useItems';
+import type { LoadState } from '../useMapResource';
+import { useAddTool, type OtherLayers } from '../useAddTool';
+import AddTools from '../shared/AddTools';
+import { LABEL_ICONS } from '../shared/choiceIcons';
+import ItemsMode from './ItemsMode';
+import {
+	LABEL_PLACEMENTS,
+	LABEL_PLACEMENT_DEFAULT,
+	type LabelPlacement,
+} from '../../../choices';
+import type {
+	CanvasPoint,
+	LabelSavePayload,
+	MapLabel,
+	MapSettings,
+} from '../../../types';
 
-// Internal clipboard for ⌘/Ctrl+C/V. Module scope so it survives tab
-// switches within the editor page (not across page loads / other maps).
-let labelClipboard: LabelSavePayload | null = null;
+// Internal clipboard for ⌘/Ctrl+C/V. Module scope so it survives mode
+// switches within the editor page (not across page loads or other maps).
+let clipboard: LabelSavePayload | null = null;
 
 interface Props {
 	settings: MapSettings;
-	labels: MapLabel[];
-	selectedLabelId: number | null;
-	onSelect: ( id: number ) => void;
-	onDeselect: () => void;
-	onAdd: ( payload: LabelSavePayload ) => Promise< MapLabel >;
-	onGeometryUpdate: (
-		id: number,
-		geometry: Partial< LabelGeometry >
-	) => Promise< void >;
-	onLocalUpdate: ( id: number, patch: Partial< MapLabel > ) => void;
-	onDuplicate: ( id: number ) => Promise< void >;
-	onDelete: ( id: number ) => Promise< void >;
+	list: ItemList< MapLabel >;
+	loadState: LoadState;
+	details: ReactNode;
+	others: OtherLayers;
+	/** Whether the label is open now; unsaved input can hold it back. */
+	onOpen: ( id: number ) => boolean;
+	onClose: () => void;
+	onCreate: ( payload: LabelSavePayload ) => void;
+	onMove: ( id: number, position: Partial< LabelGeometry > ) => void;
+	onDuplicate: ( id: number ) => void;
+	onDelete: ( id: number ) => void;
 }
 
 export default function LabelsPanel( {
 	settings,
-	labels,
-	selectedLabelId,
-	onSelect,
-	onDeselect,
-	onAdd,
-	onGeometryUpdate,
-	onLocalUpdate,
+	list,
+	loadState,
+	details,
+	others,
+	onOpen,
+	onClose,
+	onCreate,
+	onMove,
 	onDuplicate,
 	onDelete,
 }: Props ) {
-
-	// The nudge factory is created once; these refs feed it live values.
-	const stateRef = useRef( { labels, selectedLabelId } );
-	stateRef.current = { labels, selectedLabelId };
-	const propsRef = useRef( { onGeometryUpdate, onLocalUpdate } );
-	propsRef.current = { onGeometryUpdate, onLocalUpdate };
-
-	// ── Keyboard shortcuts (active while the Labels tab is mounted) ────────────
-
-	const selectedLabel =
-		labels.find( ( l ) => l.id === selectedLabelId ) || null;
-
-	const nudger = useRef(
-		createDebouncedNudge(
-			() => {
-				const s = stateRef.current;
-				return (
-					s.labels.find( ( l ) => l.id === s.selectedLabelId ) || null
-				);
-			},
-			( id, x, y ) => propsRef.current.onLocalUpdate( id, { x, y } ),
-			( id, x, y ) =>
-				void propsRef.current.onGeometryUpdate( id, { x, y } )
-		)
+	const { items, selected } = list;
+	const { tool, toggle } = useAddTool< LabelPlacement >(
+		selected?.id ?? null
 	);
-	useEffect( () => () => nudger.current.flush(), [] ); // persist pending nudge on tab leave
-
-	async function pasteLabel() {
-		if ( ! labelClipboard ) return;
-		// Cascade repeated pastes instead of stacking copies exactly on top
-		// of each other.
-		const payload = {
-			...labelClipboard,
-			x: labelClipboard.x + 24,
-			y: labelClipboard.y + 24,
-		};
-		labelClipboard = payload;
-		const created = await onAdd( payload );
-		onSelect( created.id );
-	}
 
 	useCanvasKeyboard( {
-		copy: () => {
-			if ( ! selectedLabel ) return false;
-			labelClipboard = collectLabelPayload(
-				defaultLabelFormData( selectedLabel, null, null )
+		copy() {
+			if ( ! selected ) {
+				return false;
+			}
+			clipboard = collectLabelPayload(
+				defaultLabelFormData( selected, null, null )
 			);
 			return true;
 		},
-		paste: () => {
-			if ( ! labelClipboard ) return false;
-			void pasteLabel();
+		paste() {
+			if ( ! clipboard ) {
+				return false;
+			}
+			// Every paste sits a bit further on, not on top of the last one.
+			clipboard = {
+				...clipboard,
+				x: clipboard.x + 24,
+				y: clipboard.y + 24,
+			};
+			onCreate( clipboard );
 			return true;
 		},
-		duplicate: () => {
-			if ( ! selectedLabel ) return false;
-			void onDuplicate( selectedLabel.id );
+		duplicate() {
+			if ( ! selected ) {
+				return false;
+			}
+			onDuplicate( selected.id );
 			return true;
 		},
-		remove: () => {
-			if ( ! selectedLabel ) return false;
-			if (
-				confirm( __( 'Delete this label?', 'clouds-and-spaceships' ) )
-			)
-				void onDelete( selectedLabel.id );
+		remove() {
+			if ( ! selected ) {
+				return false;
+			}
+			onDelete( selected.id );
 			return true;
 		},
-		nudge: ( dx, dy ) => nudger.current.nudge( dx, dy ),
+		nudge( dx, dy ) {
+			// Read from the list: a held key is faster than the rendering.
+			const label = selected && list.find( selected.id );
+			if ( ! label ) {
+				return false;
+			}
+			onMove( label.id, {
+				x: Math.max( 0, Math.round( label.x + dx ) ),
+				y: Math.max( 0, Math.round( label.y + dy ) ),
+			} );
+			return true;
+		},
 	} );
 
-	async function handleAdd() {
-		const cx = Math.round( settings.width / 2 );
-		const cy = Math.round( settings.width / settings.aspectRatio / 2 );
-		const payload = collectLabelPayload( {
-			...defaultLabelFormData( null, cx, cy ),
-			text: __( 'New Label', 'clouds-and-spaceships' ),
-		} );
-		const created = await onAdd( payload );
-		onSelect( created.id );
+	function createAt( { x, y }: CanvasPoint ) {
+		onCreate(
+			collectLabelPayload( {
+				...defaultLabelFormData(
+					null,
+					Math.round( x ),
+					Math.round( y )
+				),
+				placement: tool ?? LABEL_PLACEMENT_DEFAULT,
+				text: __( 'New label', 'clouds-and-spaceships' ),
+			} )
+		);
 	}
 
-	async function handleDelete( id: number ) {
-		if ( ! confirm( __( 'Delete this label?', 'clouds-and-spaceships' ) ) )
-			return;
-		await onDelete( id );
+	function hint(): string {
+		if ( tool ) {
+			return __(
+				'Click the map where the new label belongs. Esc cancels.',
+				'clouds-and-spaceships'
+			);
+		}
+		return selected
+			? __(
+					'Enter picks the label up and places it, Esc cancels. Arrow keys move it, Delete removes it.',
+					'clouds-and-spaceships'
+			  )
+			: __(
+					'Click a label to pick it up, click again to place it. The dot and the text of an indicator label move on their own.',
+					'clouds-and-spaceships'
+			  );
 	}
-
-	const drawState = settingsToDrawState( settings );
-
-	// Help information
-	const [ isVisibleHelpInformation, setIsVisibleHelpInformation ] =
-		useState( false );
-	const toggleVisibleHelpInformation = () => {
-		setIsVisibleHelpInformation( ( state: boolean ) => ! state );
-	};
 
 	return (
-		<div
-			className="clouansp-tab-panel clouansp-tab-panel--active"
-			data-panel="labels"
-			role="tabpanel"
-		>
-			<Flex gap={ 2 } direction="column" align="center">
-				<FlexBlock style={ { width: '100%' } }>
-					<Flex gap={ 4 } align="start" justify="space-between">
-						<FlexItem>
-							<Button
-								variant="tertiary"
-								onClick={ toggleVisibleHelpInformation }
-							>
-								{ __( 'Help Information', 'clouds-and-spaceships' ) }
-								{ isVisibleHelpInformation && (
-									<Popover
-										headerTitle={ __( 'Help Information', 'clouds-and-spaceships' ) }
-										expandOnMobile
-									>
-										<p
-											style={ {
-												padding: '0 1em',
-												width: 320,
-												maxWidth: '100%',
-											} }
-										>
-											{ __( 'Create a clickable label linked to an infobox. The label can be extended with an indicator line.', 'clouds-and-spaceships' ) }
-										</p>
-										<ol
-											style={ {
-												width: 320,
-												maxWidth: '100%',
-											} }
-										>
-											<li>
-												{ __(
-													'Click a label to pick it up — it follows the cursor;',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'Esc cancels placement.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'In indicator mode the dot and the text box move independently.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'With a label selected: Enter picks it up, arrow keys nudge (Shift = 10 px), Ctrl/⌘+C & V copy & paste, Ctrl/⌘+D duplicates, Delete removes.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-										</ol>
-									</Popover>
-								) }
-							</Button>
-						</FlexItem>
-						<Button
-							variant="primary"
-							icon={ plus }
-							onClick={ handleAdd }
-						>
-							{ __( 'Add Label', 'clouds-and-spaceships' ) }
-						</Button>
-					</Flex>
-				</FlexBlock>
+		<ItemsMode
+			title={ __( 'Labels', 'clouds-and-spaceships' ) }
+			count={ items.length }
+			loadState={ loadState }
+			addLabel={ __( 'Add label', 'clouds-and-spaceships' ) }
+			onAdd={ () =>
+				createAt( {
+					x: settings.width / 2,
+					y: settings.width / settings.aspectRatio / 2,
+				} )
+			}
+			searchLabel={ __( 'Search labels', 'clouds-and-spaceships' ) }
+			details={ details }
+			hint={ hint() }
+			shortcuts={ POINT_SHORTCUTS }
+			canvas={
 				<LabelsCanvas
-					drawState={ drawState }
-					labels={ labels }
-					selectedLabelId={ selectedLabelId }
-					onSelect={ onSelect }
-					onDeselect={ onDeselect }
-					onGeometryUpdate={ onGeometryUpdate }
+					drawState={ settingsToDrawState( settings ) }
+					labels={ items }
+					selectedLabelId={ selected?.id ?? null }
+					onSelect={ onOpen }
+					onDeselect={ onClose }
+					onGeometryUpdate={ onMove }
+					others={ others.layers }
+					isPlacing={ tool !== null }
+					onPlace={ createAt }
+					overlay={
+						<AddTools
+							choices={ LABEL_PLACEMENTS }
+							icons={ LABEL_ICONS }
+							active={ tool }
+							onSelect={ toggle }
+							others={ others }
+						/>
+					}
 				/>
+			}
+		>
+			{ ( search ) => (
 				<LabelsList
-					labels={ labels }
-					onEdit={ ( label ) => onSelect( label.id ) }
-					onDuplicate={ ( id ) => void onDuplicate( id ) }
-					onDelete={ handleDelete }
+					labels={ items }
+					search={ search }
+					onSelect={ onOpen }
+					onDuplicate={ onDuplicate }
+					onDelete={ onDelete }
 				/>
-			</Flex>
-		</div>
+			) }
+		</ItemsMode>
 	);
 }

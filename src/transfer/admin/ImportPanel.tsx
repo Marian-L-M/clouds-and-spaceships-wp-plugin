@@ -1,7 +1,17 @@
 import apiFetch from '@wordpress/api-fetch';
-import { Button, FormFileUpload, Notice, Spinner } from '@wordpress/components';
+import {
+	Button,
+	DropZone,
+	FormFileUpload,
+	Icon,
+	Notice,
+	Spinner,
+} from '@wordpress/components';
 import { useState } from '@wordpress/element';
+import type { ReactElement } from 'react';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { caution, check, image, plus, update, upload } from '@wordpress/icons';
+import Callout from '../../shared/admin/Callout';
 import PostPicker from './PostPicker';
 import type {
 	ImportAnalysis,
@@ -38,7 +48,7 @@ export default function ImportPanel( {
 		setBusy( false );
 	};
 
-	const upload = ( file: File ) => {
+	const uploadFile = ( file: File ) => {
 		const body = new FormData();
 		body.append( 'package', file );
 		setBusy( true );
@@ -95,9 +105,7 @@ export default function ImportPanel( {
 	};
 
 	return (
-		<div className="clouansp-transfer">
-			<h2>{ __( 'Import', 'clouds-and-spaceships' ) }</h2>
-
+		<div className="clouansp-transfer-import">
 			{ error && (
 				<Notice status="error" onRemove={ () => setError( '' ) }>
 					{ error }
@@ -107,45 +115,73 @@ export default function ImportPanel( {
 			{ report && <ReportNotice report={ report } /> }
 
 			{ ! analysis && (
-				<>
-					<p>
+				<div className="clouansp-settings-card">
+					<h2>
 						{ __(
-							'Import an export file from Clouds and Spaceships. Content that already exists on this site is updated in place; everything else is added. You can review the changes before anything is written.',
+							'Import an export file',
 							'clouds-and-spaceships'
-						) }{ ' ' }
-						{ sprintf(
-							/* translators: %s: file size, e.g. "64 MB" */
-							__(
-								'Maximum file size: %s.',
-								'clouds-and-spaceships'
-							),
-							window.clouanspTransfer.maxUploadSize
+						) }
+					</h2>
+					<p className="description">
+						{ __(
+							'Existing content is updated in place, everything else is added. You review all changes before anything is written.',
+							'clouds-and-spaceships'
 						) }
 					</p>
-					<FormFileUpload
-						accept=".zip,application/zip"
-						onChange={ ( event ) => {
-							const file = event.currentTarget.files?.[ 0 ];
-							event.currentTarget.value = '';
-							if ( file ) {
-								upload( file );
-							}
-						} }
-						render={ ( { openFileDialog } ) => (
-							<Button
-								variant="secondary"
-								onClick={ openFileDialog }
-								disabled={ busy }
-							>
-								{ __(
-									'Choose export file…',
-									'clouds-and-spaceships'
-								) }
-							</Button>
+					<div className="clouansp-transfer-drop">
+						{ busy ? (
+							<Spinner />
+						) : (
+							<Icon icon={ upload } size={ 32 } />
 						) }
-					/>
-					{ busy && <Spinner /> }
-				</>
+						<strong>
+							{ __(
+								'Drop a CNS export (.zip) here',
+								'clouds-and-spaceships'
+							) }
+						</strong>
+						<span>
+							{ sprintf(
+								/* translators: %s: file size, e.g. "64 MB" */
+								__(
+									'Maximum file size: %s.',
+									'clouds-and-spaceships'
+								),
+								window.clouanspTransfer.maxUploadSize
+							) }
+						</span>
+						<FormFileUpload
+							accept=".zip,application/zip"
+							onChange={ ( event ) => {
+								const file = event.currentTarget.files?.[ 0 ];
+								event.currentTarget.value = '';
+								if ( file ) {
+									uploadFile( file );
+								}
+							} }
+							render={ ( { openFileDialog } ) => (
+								<Button
+									__next40pxDefaultSize
+									variant="secondary"
+									onClick={ openFileDialog }
+									disabled={ busy }
+								>
+									{ __(
+										'Choose file',
+										'clouds-and-spaceships'
+									) }
+								</Button>
+							) }
+						/>
+						{ ! busy && (
+							<DropZone
+								onFilesDrop={ ( files ) =>
+									files[ 0 ] && uploadFile( files[ 0 ] )
+								}
+							/>
+						) }
+					</div>
+				</div>
 			) }
 
 			{ analysis && (
@@ -194,77 +230,66 @@ function Review( {
 
 	return (
 		<>
-			<p className="clouansp-transfer__muted">
-				{ sprintf(
-					/* translators: 1: site URL, 2: date, 3: plugin version */
-					__(
-						'Exported from %1$s on %2$s with version %3$s.',
-						'clouds-and-spaceships'
-					),
-					analysis.manifest.sourceUrl,
-					exportedAt,
-					analysis.manifest.pluginVersion
-				) }
-			</p>
-
-			{ analysis.warnings.map( ( warning ) => (
-				<Notice
-					key={ warning }
-					status="warning"
-					isDismissible={ false }
-				>
-					{ warning }
-				</Notice>
-			) ) }
-
-			<ItemList
-				title={ sprintf(
-					/* translators: %d: number of items */
-					_n(
-						'%d item will be added',
-						'%d items will be added',
-						creates.length,
-						'clouds-and-spaceships'
-					),
-					creates.length
-				) }
-				items={ creates }
-			/>
-			<ItemList
-				title={ sprintf(
-					/* translators: %d: number of items */
-					_n(
-						'%d item already exists and will be overwritten',
-						'%d items already exist and will be overwritten',
-						updates.length,
-						'clouds-and-spaceships'
-					),
-					updates.length
-				) }
-				items={ updates }
-			/>
-			{ updates.length > 0 && (
-				<Notice status="info" isDismissible={ false }>
-					{ __(
-						'Overwritten items take the exported version: changes made to them on this site since will be lost.',
-						'clouds-and-spaceships'
+			<div className="clouansp-settings-card">
+				<h2>{ __( 'Review import', 'clouds-and-spaceships' ) }</h2>
+				<p className="description">
+					{ sprintf(
+						/* translators: 1: site URL, 2: date, 3: plugin version */
+						__(
+							'Exported from %1$s on %2$s with version %3$s.',
+							'clouds-and-spaceships'
+						),
+						analysis.manifest.sourceUrl,
+						exportedAt,
+						analysis.manifest.pluginVersion
 					) }
-				</Notice>
-			) }
+				</p>
 
-			<p>
-				{ sprintf(
-					/* translators: 1: new images, 2: reused images */
-					__(
-						'Images: %1$d new, %2$d already on this site.',
-						'clouds-and-spaceships'
-					),
-					analysis.media.import,
-					analysis.media.reuse
+				<ul className="clouansp-stats">
+					<Stat
+						icon={ plus }
+						tone="green"
+						value={ creates.length }
+						label={ __( 'will be added', 'clouds-and-spaceships' ) }
+					/>
+					<Stat
+						icon={ update }
+						tone="orange"
+						value={ updates.length }
+						label={ __(
+							'will be overwritten',
+							'clouds-and-spaceships'
+						) }
+					/>
+					<Stat
+						icon={ image }
+						tone="blue"
+						value={ analysis.media.import }
+						label={ _n(
+							'new image',
+							'new images',
+							analysis.media.import,
+							'clouds-and-spaceships'
+						) }
+					/>
+				</ul>
+
+				{ updates.length > 0 && (
+					<Callout tone="warning">
+						{ __(
+							'Overwritten items take the exported version. Changes made to them on this site since then will be lost.',
+							'clouds-and-spaceships'
+						) }
+					</Callout>
 				) }
-				{ analysis.media.missing > 0 &&
-					' ' +
-						sprintf(
+				{ analysis.warnings.map( ( warning ) => (
+					<Callout key={ warning } tone="warning">
+						{ warning }
+					</Callout>
+				) ) }
+				{ analysis.media.missing > 0 && (
+					<Callout tone="warning">
+						{ sprintf(
 							/* translators: %d: number of images */
 							_n(
 								'%d image is not in the file and will be left out.',
@@ -274,23 +299,66 @@ function Review( {
 							),
 							analysis.media.missing
 						) }
-			</p>
+					</Callout>
+				) }
+				{ analysis.media.reuse > 0 && (
+					<p>
+						{ sprintf(
+							/* translators: %d: number of images */
+							_n(
+								'%d image is already on this site and will be reused.',
+								'%d images are already on this site and will be reused.',
+								analysis.media.reuse,
+								'clouds-and-spaceships'
+							),
+							analysis.media.reuse
+						) }
+					</p>
+				) }
+
+				<ItemList
+					title={ sprintf(
+						/* translators: %d: number of items */
+						_n(
+							'%d item will be added',
+							'%d items will be added',
+							creates.length,
+							'clouds-and-spaceships'
+						),
+						creates.length
+					) }
+					items={ creates }
+				/>
+				<ItemList
+					title={ sprintf(
+						/* translators: %d: number of items */
+						_n(
+							'%d item already exists and will be overwritten',
+							'%d items already exist and will be overwritten',
+							updates.length,
+							'clouds-and-spaceships'
+						),
+						updates.length
+					) }
+					items={ updates }
+				/>
+			</div>
 
 			{ analysis.references.length > 0 && (
-				<>
-					<h3>
+				<div className="clouansp-settings-card">
+					<h2>
 						{ __(
 							'Linked content not in this file',
 							'clouds-and-spaceships'
 						) }
-					</h3>
-					<p>
+					</h2>
+					<p className="description">
 						{ __(
-							'The imported items link to the content below. Check each match, pick a replacement, or leave the link disconnected; disconnected links can be reconnected later from the list on this page.',
+							'Check each match, pick a replacement, or leave the link disconnected and fix it later under Unresolved links.',
 							'clouds-and-spaceships'
 						) }
 					</p>
-					<ul className="clouansp-transfer__refs">
+					<ul className="clouansp-transfer-refs">
 						{ analysis.references.map( ( ref ) => (
 							<ReferenceRow
 								key={ ref.id }
@@ -306,27 +374,65 @@ function Review( {
 							/>
 						) ) }
 					</ul>
-				</>
+				</div>
 			) }
 
-			<div className="clouansp-transfer__actions">
+			<div className="clouansp-transfer-import__actions">
 				<Button
-					variant="primary"
-					onClick={ onRun }
-					isBusy={ busy }
-					disabled={ busy }
-				>
-					{ __( 'Import', 'clouds-and-spaceships' ) }
-				</Button>
-				<Button
+					__next40pxDefaultSize
 					variant="tertiary"
 					onClick={ onCancel }
 					disabled={ busy }
 				>
 					{ __( 'Cancel', 'clouds-and-spaceships' ) }
 				</Button>
+				<Button
+					__next40pxDefaultSize
+					variant="primary"
+					icon={ upload }
+					onClick={ onRun }
+					isBusy={ busy }
+					disabled={ busy }
+				>
+					{ sprintf(
+						/* translators: %d: number of items */
+						_n(
+							'Import %d item',
+							'Import %d items',
+							analysis.items.length,
+							'clouds-and-spaceships'
+						),
+						analysis.items.length
+					) }
+				</Button>
 			</div>
 		</>
+	);
+}
+
+function Stat( {
+	icon,
+	tone,
+	value,
+	label,
+}: {
+	icon: ReactElement;
+	tone: 'green' | 'orange' | 'blue';
+	value: number;
+	label: string;
+} ) {
+	return (
+		<li className="clouansp-stat">
+			<span
+				className={ `clouansp-stat__icon clouansp-stat__icon--${ tone }` }
+			>
+				<Icon icon={ icon } />
+			</span>
+			<span className="clouansp-stat__text">
+				<span className="clouansp-stat__value">{ value }</span>
+				<span className="clouansp-stat__label">{ label }</span>
+			</span>
+		</li>
 	);
 }
 
@@ -341,7 +447,7 @@ function ItemList( {
 		return null;
 	}
 	return (
-		<details className="clouansp-transfer__details">
+		<details className="clouansp-transfer-details">
 			<summary>{ title }</summary>
 			<ul>
 				{ items.map( ( item, index ) => (
@@ -370,53 +476,18 @@ function ReferenceRow( {
 		: `${ reference.typeLabel }: ${ reference.title }`;
 
 	return (
-		<li className={ choice ? '' : 'is-unresolved' }>
-			<strong>{ name }</strong>
-			<span className="clouansp-transfer__muted">
-				{ ' ' }
-				{ sprintf(
-					/* translators: %s: comma-separated item titles */
-					__( '— used by %s', 'clouds-and-spaceships' ),
-					reference.neededBy.join( ', ' )
-				) }
-			</span>
-			<div>
-				{ choice
-					? sprintf(
-							/* translators: %s: post title */
-							__( 'Connects to: %s', 'clouds-and-spaceships' ),
-							choice.title
-					  )
-					: __(
-							'Not found on this site — will be left disconnected.',
-							'clouds-and-spaceships'
-					  ) }{ ' ' }
-				{ ! picking && (
-					<Button variant="link" onClick={ () => setPicking( true ) }>
-						{ choice
-							? __( 'Change', 'clouds-and-spaceships' )
-							: __(
-									'Choose a replacement',
-									'clouds-and-spaceships'
-							  ) }
-					</Button>
-				) }
-				{ ! picking && choice && (
-					<>
-						{ ' · ' }
-						<Button
-							variant="link"
-							onClick={ () => onChoose( null ) }
-						>
-							{ __(
-								'Leave disconnected',
-								'clouds-and-spaceships'
-							) }
-						</Button>
-					</>
-				) }
+		<li className="clouansp-transfer-ref">
+			<div className="clouansp-transfer-ref__text">
+				<strong>{ name }</strong>
+				<span>
+					{ sprintf(
+						/* translators: %s: comma-separated item titles */
+						__( 'Used by %s', 'clouds-and-spaceships' ),
+						reference.neededBy.join( ', ' )
+					) }
+				</span>
 			</div>
-			{ picking && (
+			{ picking ? (
 				<PostPicker
 					postType={ reference.expects }
 					onSelect={ ( post ) => {
@@ -425,6 +496,53 @@ function ReferenceRow( {
 					} }
 					onCancel={ () => setPicking( false ) }
 				/>
+			) : (
+				<div className="clouansp-transfer-ref__actions">
+					<span
+						className={ `clouansp-transfer-ref__state ${
+							choice ? 'is-connected' : 'is-unresolved'
+						}` }
+					>
+						<Icon icon={ choice ? check : caution } size={ 20 } />
+						{ choice
+							? sprintf(
+									/* translators: %s: post title */
+									__(
+										'Connects to %s',
+										'clouds-and-spaceships'
+									),
+									choice.title
+							  )
+							: __(
+									'Not found, stays disconnected',
+									'clouds-and-spaceships'
+							  ) }
+					</span>
+					<Button
+						variant="secondary"
+						size="compact"
+						onClick={ () => setPicking( true ) }
+					>
+						{ choice
+							? __( 'Change', 'clouds-and-spaceships' )
+							: __(
+									'Choose replacement',
+									'clouds-and-spaceships'
+							  ) }
+					</Button>
+					{ choice && (
+						<Button
+							variant="tertiary"
+							size="compact"
+							onClick={ () => onChoose( null ) }
+						>
+							{ __(
+								'Leave disconnected',
+								'clouds-and-spaceships'
+							) }
+						</Button>
+					) }
+				</div>
 			) }
 		</li>
 	);
@@ -458,8 +576,8 @@ function ReportNotice( { report }: { report: ImportReport } ) {
 					{ sprintf(
 						/* translators: %d: number of links */
 						_n(
-							'%d link was left disconnected. It is listed under Unresolved links below.',
-							'%d links were left disconnected. They are listed under Unresolved links below.',
+							'%d link was left disconnected. It is listed under Unresolved links.',
+							'%d links were left disconnected. They are listed under Unresolved links.',
 							report.unresolved,
 							'clouds-and-spaceships'
 						),
@@ -482,7 +600,7 @@ function ReportNotice( { report }: { report: ImportReport } ) {
 				</p>
 			) }
 			{ report.failures.length > 0 && (
-				<ul className="clouansp-transfer__deps">
+				<ul className="clouansp-transfer-failures">
 					{ report.failures.map( ( failure, index ) => (
 						<li key={ index }>
 							<strong>{ failure.title }</strong>:{ ' ' }

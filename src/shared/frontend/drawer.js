@@ -2,8 +2,7 @@
  * The infobox side drawer, shared by the map block and the story block.
  *
  * One element (`#clouansp-map-drawer`) serves every block on the page, whichever
- * block created it. The shell lives here; each block still composes its own
- * body HTML, because a map item and a story's map item resolve different fields.
+ * block created it. The shell lives here, its content in map-infobox.js.
  *
  * Visibility is a class toggle rather than the `hidden` attribute, so an
  * author's `display: flex/block` never fights the UA's `[hidden]` rule.

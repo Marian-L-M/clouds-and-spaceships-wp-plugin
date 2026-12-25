@@ -197,11 +197,16 @@ function clouansp_transfer_export_post_fields(WP_Post $post, array &$refs): arra
 			continue;
 		}
 		$terms[$taxonomy] = array_map(static function (WP_Term $term) use ($taxonomy): array {
-			$parent = $term->parent ? get_term($term->parent, $taxonomy) : null;
+			$ancestors = array_map(static function (int $id) use ($taxonomy): array {
+				$ancestor = get_term($id, $taxonomy);
+				return ['slug' => $ancestor->slug, 'name' => $ancestor->name];
+			}, get_ancestors($term->term_id, $taxonomy, 'taxonomy'));
 			return [
-				'slug'   => $term->slug,
-				'name'   => $term->name,
-				'parent' => $parent instanceof WP_Term ? $parent->slug : '',
+				'slug'      => $term->slug,
+				'name'      => $term->name,
+				'parent'    => $ancestors[0]['slug'] ?? '',
+				// Topmost first, so an import can create what is missing.
+				'ancestors' => array_reverse($ancestors),
 			];
 		}, $object_terms);
 	}

@@ -332,6 +332,14 @@ function clouansp_map_suite_register_rest_routes(): void {
 		'callback'            => 'clouansp_map_suite_rest_list_parents',
 		'permission_callback' => 'clouansp_map_suite_permission_check',
 	]);
+
+	// What the infobox of each object, area and label shows to visitors, for the
+	// Preview mode of the editor.
+	register_rest_route('clouansp-map-suite/v1', '/maps/(?P<map_id>\d+)/infoboxes', [
+		'methods'             => 'GET',
+		'callback'            => 'clouansp_map_suite_rest_list_infoboxes',
+		'permission_callback' => 'clouansp_map_suite_permission_check',
+	]);
 }
 
 // ── Map settings ──────────────────────────────────────────────────────────────
@@ -635,13 +643,22 @@ function clouansp_map_suite_infobox_fields_from_request(WP_REST_Request $request
 	];
 }
 
-/** Decodes JSON columns (empty → (object)[]) and int-casts ID/coordinate columns. */
+/**
+ * Decodes JSON columns (empty → (object)[]), int-casts ID/coordinate columns and
+ * makes the texts plain. Infobox descriptions are HTML and stay as they are.
+ */
 function clouansp_map_suite_normalize_row(array $row, array $json_cols, array $int_cols): array {
 	foreach ($json_cols as $col) {
 		$row[$col] = !empty($row[$col]) ? json_decode($row[$col], true) : (object) [];
 	}
 	foreach ($int_cols as $col) {
 		$row[$col] = (int) ($row[$col] ?? 0);
+	}
+	foreach (array_intersect(['title', 'text'], array_keys($row)) as $col) {
+		$row[$col] = clouansp_map_suite_editable_text($row[$col]);
+	}
+	if (is_array($row['infobox_data'] ?? null) && isset($row['infobox_data']['title'])) {
+		$row['infobox_data']['title'] = clouansp_map_suite_editable_text($row['infobox_data']['title']);
 	}
 	return $row;
 }
@@ -1498,16 +1515,16 @@ function clouansp_map_suite_normalize_hierarchy_row(array $row): array {
 	foreach (['id', 'parent_map_id', 'child_map_id'] as $k) {
 		$row[$k] = (int) ($row[$k] ?? 0);
 	}
-	$row['title_override']       = $row['title_override']       ?? null;
-	$row['description_override'] = $row['description_override'] ?? null;
+	$row['title_override']       = clouansp_map_suite_editable_text($row['title_override'] ?? null);
+	$row['description_override'] = clouansp_map_suite_editable_text($row['description_override'] ?? null);
 
 	// Attach child map preview data for the admin UI.
 	$child = get_post((int) $row['child_map_id']);
-	$row['child_map_title']     = $child ? ($child->post_title ?: __('(no title)', 'clouds-and-spaceships')) : '';
+	$row['child_map_title']     = $child ? (clouansp_map_suite_plain_text($child->post_title) ?: __('(no title)', 'clouds-and-spaceships')) : '';
 	// Raw excerpt only — get_the_excerpt() would fall back to trimming
 	// post_content, which now holds the map description. The description must
 	// not surface where a map is merely used as a base (region previews).
-	$row['child_map_excerpt']   = $child ? $child->post_excerpt : '';
+	$row['child_map_excerpt']   = $child ? clouansp_map_suite_plain_text($child->post_excerpt) : '';
 	$row['child_map_status']    = $child ? $child->post_status : '';
 	$image_id = $child ? (int) get_post_meta($child->ID, '_clouansp_map_image_id', true) : 0;
 	$row['child_map_thumbnail'] = $image_id ? (wp_get_attachment_image_url($image_id, 'thumbnail') ?: '') : '';
@@ -1534,6 +1551,17 @@ function clouansp_map_suite_rest_list_hierarchy(WP_REST_Request $request): WP_RE
 	return new WP_REST_Response(array_map('clouansp_map_suite_normalize_hierarchy_row', $rows ?: []), 200);
 }
 
+/** Why a map cannot be the child map of another one, or null if it can. */
+function clouansp_map_suite_child_map_problem(int $map_id, int $child_map_id): ?WP_Error {
+	if (!get_post($child_map_id) || get_post_type($child_map_id) !== 'clouansp_map') {
+		return new WP_Error('invalid_child', __('Child map not found.', 'clouds-and-spaceships'), ['status' => 404]);
+	}
+	if ($map_id === $child_map_id) {
+		return new WP_Error('self_link', __('A map cannot link to itself.', 'clouds-and-spaceships'), ['status' => 400]);
+	}
+	return null;
+}
+
 function clouansp_map_suite_rest_create_hierarchy_region(WP_REST_Request $request): WP_REST_Response|WP_Error {
 	global $wpdb;
 	$map_id      = (int) $request->get_param('map_id');
@@ -1542,12 +1570,8 @@ function clouansp_map_suite_rest_create_hierarchy_region(WP_REST_Request $reques
 	if (!get_post($map_id) || get_post_type($map_id) !== 'clouansp_map') {
 		return new WP_Error('invalid_map', __('Map not found.', 'clouds-and-spaceships'), ['status' => 404]);
 	}
-	if (!get_post($child_map_id) || get_post_type($child_map_id) !== 'clouansp_map') {
-		return new WP_Error('invalid_child', __('Child map not found.', 'clouds-and-spaceships'), ['status' => 404]);
-	}
-	if ($map_id === $child_map_id) {
-		return new WP_Error('self_link', __('A map cannot link to itself.', 'clouds-and-spaceships'), ['status' => 400]);
-	}
+	$problem = clouansp_map_suite_child_map_problem($map_id, $child_map_id);
+	if ($problem) return $problem;
 
 	$nodes_raw     = $request->get_param('nodes');
 	$nodes_decoded = json_decode($nodes_raw, true);
@@ -1609,10 +1633,27 @@ function clouansp_map_suite_rest_update_hierarchy_region(WP_REST_Request $reques
 	$id = (int) $request->get_param('id');
 
 	$existing = $wpdb->get_row(
-		$wpdb->prepare("SELECT id FROM {$wpdb->prefix}clouansp_map_hierarchy WHERE id = %d", $id)
+		$wpdb->prepare("SELECT parent_map_id, child_map_id FROM {$wpdb->prefix}clouansp_map_hierarchy WHERE id = %d", $id)
 	);
 	if (!$existing) {
 		return new WP_Error('not_found', __('Hierarchy region not found.', 'clouds-and-spaceships'), ['status' => 404]);
+	}
+
+	$map_id       = (int) $existing->parent_map_id;
+	$child_map_id = (int) $request->get_param('child_map_id');
+	if ($child_map_id !== (int) $existing->child_map_id) {
+		$problem = clouansp_map_suite_child_map_problem($map_id, $child_map_id);
+		if ($problem) return $problem;
+
+		$is_taken = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$wpdb->prefix}clouansp_map_hierarchy WHERE parent_map_id = %d AND child_map_id = %d",
+				$map_id, $child_map_id
+			)
+		);
+		if ($is_taken) {
+			return new WP_Error('child_map_taken', __('This child map already has a region on this map.', 'clouds-and-spaceships'), ['status' => 409]);
+		}
 	}
 
 	$nodes_raw     = $request->get_param('nodes');
@@ -1638,6 +1679,7 @@ function clouansp_map_suite_rest_update_hierarchy_region(WP_REST_Request $reques
 	$wpdb->update(
 		$wpdb->prefix . 'clouansp_map_hierarchy',
 		[
+			'child_map_id'         => $child_map_id,
 			'shape_type'           => $request->get_param('shape_type'),
 			'nodes'                => wp_json_encode($nodes_decoded),
 			'canvas_styles'        => $canvas_styles,
@@ -1645,7 +1687,7 @@ function clouansp_map_suite_rest_update_hierarchy_region(WP_REST_Request $reques
 			'description_override' => $description_override !== '' ? $description_override : null,
 		],
 		['id' => $id],
-		['%s', '%s', '%s', '%s', '%s'],
+		['%d', '%s', '%s', '%s', '%s', '%s'],
 		['%d']
 	);
 
@@ -1693,7 +1735,7 @@ function clouansp_map_suite_rest_list_parents(WP_REST_Request $request): WP_REST
 		$image_id = $parent ? (int) get_post_meta($parent->ID, '_clouansp_map_image_id', true) : 0;
 		return [
 			'map_id'    => (int) $row['parent_map_id'],
-			'title'     => $parent ? ($parent->post_title ?: __('(no title)', 'clouds-and-spaceships')) : '',
+			'title'     => $parent ? (clouansp_map_suite_plain_text($parent->post_title) ?: __('(no title)', 'clouds-and-spaceships')) : '',
 			'status'    => $parent ? $parent->post_status : '',
 			'thumbnail' => $image_id ? (wp_get_attachment_image_url($image_id, 'thumbnail') ?: '') : '',
 			'url'       => $parent ? (get_permalink($parent) ?: '') : '',
@@ -1701,6 +1743,30 @@ function clouansp_map_suite_rest_list_parents(WP_REST_Request $request): WP_REST
 	}, $rows ?: []);
 
 	return new WP_REST_Response(array_values($parents), 200);
+}
+
+// ── Infoboxes ─────────────────────────────────────────────────────────────────
+
+/**
+ * Infobox content per item ID, resolved the way the map block does it for
+ * visitors: the preview must not show a post that only its editors can read.
+ * Holds only what is stored, so its HTML went through wp_kses_post() on save.
+ */
+function clouansp_map_suite_rest_list_infoboxes(WP_REST_Request $request): WP_REST_Response|WP_Error {
+	$data = clouansp_map_suite_get_map_data((int) $request->get_param('map_id'), [
+		'resolve_infoboxes' => true,
+		'as_visitor'        => true,
+	]);
+	if (! $data) {
+		return new WP_Error('invalid_map', __('Map not found.', 'clouds-and-spaceships'), ['status' => 404]);
+	}
+
+	$infoboxes = [];
+	foreach (['objects', 'areas', 'labels'] as $layer) {
+		// An object also when empty, so the editor can always look up by ID.
+		$infoboxes[$layer] = (object) array_column($data[$layer], 'infobox_resolved', 'id');
+	}
+	return new WP_REST_Response($infoboxes, 200);
 }
 
 // ── Objects — move ────────────────────────────────────────────────────────────

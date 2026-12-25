@@ -1,7 +1,10 @@
 import { useRef, useEffect } from '@wordpress/element';
 import type { RefObject } from 'react';
 import { getCanvasCoords } from '../../canvas';
-import { isTypingTarget } from '../../utils';
+import {
+	areCanvasKeysActive,
+	isFreeEscape,
+} from '../../../../shared/admin/canvasKeys';
 import type { CanvasPoint } from '../../../types';
 
 /**
@@ -17,9 +20,9 @@ import type { CanvasPoint } from '../../../types';
  *
  * The payload D is opaque to the hook — canvases decide what a drag means
  * (an object id, a label part, …) and how the preview is rendered: redraw()
- * reads the returned dragRef. Enter is ignored in form fields and on focused
- * buttons/links, where it already has a job. Listeners bind once; config is
- * read through a ref so handlers always see the current render's props.
+ * reads the returned dragRef. When Enter and Escape act is up to canvasKeys.ts.
+ * Listeners bind once; config is read through a ref so handlers always see the
+ * current render's props.
  */
 export interface PickupDragState<D> {
 	payload: D;
@@ -28,14 +31,20 @@ export interface PickupDragState<D> {
 
 export interface PickupDragConfig<D> {
 	hitTest: ( ctx: CanvasRenderingContext2D, x: number, y: number ) => D | null;
-	/** A drag just started from a canvas click — select the entity. */
-	onPickup: ( payload: D ) => void;
+	/**
+	 * A click on the canvas picks something up: select the entity. Gives
+	 * whether that worked; unsaved input elsewhere can hold it back.
+	 */
+	onPickup: ( payload: D ) => boolean;
 	/** Commit the drop. cursor null = picked up but never moved: nothing to commit. */
 	onDrop: ( payload: D, cursor: CanvasPoint | null ) => void;
 	/** Payload for Enter-pick-up of the current selection (null = no selection). */
 	dragFromSelection: () => D | null;
 	/** Click on empty canvas while not dragging. */
 	onEmptyClick: ( coords: CanvasPoint ) => void;
+	/** A tool is active: the next click calls onPlace, whatever is below it. */
+	isPlacing: boolean;
+	onPlace: ( coords: CanvasPoint ) => void;
 	/** Escape while not dragging (typically: deselect). */
 	onEscapeIdle: () => void;
 	redraw: () => void;
@@ -50,6 +59,13 @@ export function usePickupDrag<D>( config: PickupDragConfig<D> ): {
 	const dragRef   = useRef<PickupDragState<D> | null>( null );
 	const cfgRef    = useRef( config );
 	cfgRef.current  = config;
+
+	// Picking a tool puts back what the mouse was carrying.
+	const { isPlacing } = config;
+	useEffect( () => {
+		dragRef.current = null;
+		if ( canvasRef.current ) canvasRef.current.style.cursor = isPlacing ? 'crosshair' : '';
+	}, [ isPlacing ] );
 
 	function startDrag( payload: D ) {
 		dragRef.current = { payload, cursor: null };
@@ -69,6 +85,7 @@ export function usePickupDrag<D>( config: PickupDragConfig<D> ): {
 		function onMouseMove( e: MouseEvent ) {
 			const c    = getCanvasCoords( canvas!, e );
 			const drag = dragRef.current;
+			if ( cfgRef.current.isPlacing ) return;
 			if ( ! drag ) {
 				const ctx = canvas!.getContext( '2d' )!;
 				canvas!.style.cursor = cfgRef.current.hitTest( ctx, c.x, c.y ) ? 'grab' : '';
@@ -83,6 +100,12 @@ export function usePickupDrag<D>( config: PickupDragConfig<D> ): {
 			const ctx    = canvas!.getContext( '2d' )!;
 			const drag   = dragRef.current;
 
+			if ( cfgRef.current.isPlacing ) {
+				// The second click of a double click would place another one.
+				if ( e.detail < 2 ) cfgRef.current.onPlace( coords );
+				return;
+			}
+
 			if ( drag ) {
 				const payload = drag.payload;
 				endDrag();
@@ -93,18 +116,20 @@ export function usePickupDrag<D>( config: PickupDragConfig<D> ): {
 
 			const hit = cfgRef.current.hitTest( ctx, coords.x, coords.y );
 			if ( hit !== null ) {
-				cfgRef.current.onPickup( hit );
+				if ( ! cfgRef.current.onPickup( hit ) ) {
+					return;
+				}
 				dragRef.current = { payload: hit, cursor: coords };
 				canvas!.style.cursor = 'grabbing';
 				cfgRef.current.redraw();
 				return;
 			}
 
-			cfgRef.current.onEmptyClick( coords );
+			if ( e.detail < 2 ) cfgRef.current.onEmptyClick( coords );
 		}
 
 		function onKeyDown( e: KeyboardEvent ) {
-			if ( e.key === 'Escape' ) {
+			if ( isFreeEscape( e ) ) {
 				if ( dragRef.current ) {
 					endDrag();
 					cfgRef.current.redraw();
@@ -114,8 +139,7 @@ export function usePickupDrag<D>( config: PickupDragConfig<D> ): {
 				return;
 			}
 
-			if ( e.key !== 'Enter' || isTypingTarget( e ) ) return;
-			if ( ( e.target as HTMLElement | null )?.closest?.( 'button, a' ) ) return;
+			if ( e.key !== 'Enter' || cfgRef.current.isPlacing || ! areCanvasKeysActive() ) return;
 
 			const drag = dragRef.current;
 			if ( drag ) {

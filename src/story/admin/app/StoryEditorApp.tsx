@@ -1,755 +1,616 @@
-import { useState, useEffect } from '@wordpress/element';
+import { Button } from '@wordpress/components';
 import { useDispatch } from '@wordpress/data';
-import { store as noticesStore } from '@wordpress/notices';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-
-import EditorHeader from '../../../shared/admin/EditorHeader';
-import TabBar from './TabBar';
-import { apiFetch } from '../utils';
+import { store as noticesStore } from '@wordpress/notices';
+import Callout from '../../../shared/admin/Callout';
+import EditorHeader, { headerState } from '../../../shared/admin/EditorHeader';
+import { ModeContent } from '../../../shared/admin/ModeLayout';
+import Notices from '../../../shared/admin/Notices';
+import {
+	errorReason,
+	useLeaveWarning,
+	useSaves,
+} from '../../../shared/admin/saves';
+import CanvasNodeList from './CanvasNodeList';
 import EdgeStyleModal from './forms/EdgeStyleModal';
 import NodeModal from './forms/NodeModal';
 import NodesPanel from './panels/NodesPanel';
 import PathsPanel from './panels/PathsPanel';
 import SettingsPanel from './panels/SettingsPanel';
-import StoryCanvasPanel from './panels/StoryCanvasPanel';
-import Notices from '../../../shared/admin/Notices';
-
+import { nodeTitle } from './shared/NodeSwatch';
+import StoryModeRail from './StoryModeRail';
+import StoryStage from './StoryStage';
+import { useStoryGraph } from './useStoryGraph';
+import { apiFetch } from '../utils';
 import type {
-	StorySettings, StoryNode, StoryEdge, StoryPath,
-	MapRenderData, MapObjectRef, MapAreaRef,
-	PostStatus, StoryTab, NodeFormData, EdgeFormData, PathFormData, CanvasMode,
+	CanvasMode,
+	MapRenderData,
+	PostStatus,
+	StoryEdge,
+	StoryNode,
+	StoryPath,
+	StorySettings,
+	StoryTab,
 } from '../../types';
 
-interface NodeModalState {
-	open:  boolean;
-	nodeId: number | null; // null = new node
-	x:     number;
-	y:     number;
-}
+/** The open node dialog: an existing node, or where a new one goes. */
+type NodeDialog = { id: number } | { id: null; x: number; y: number };
 
 function buildInitialSettings(): StorySettings {
-	const d = window.clouanspStoryEditor || ( {} as typeof window.clouanspStoryEditor );
+	const d =
+		window.clouanspStoryEditor ||
+		( {} as typeof window.clouanspStoryEditor );
 	return {
-		title:           d.title    ?? '',
-		status:          d.status   ?? 'draft',
-		mapId:           null,
-		mapTitle:        '',
-		lineColor:       '#ffffff',
-		lineWidth:       3,
-		lineStyle:       'solid',
+		title: d.title ?? '',
+		status: d.status ?? 'draft',
+		mapId: d.presetMapId ?? null,
+		mapTitle: d.presetMapTitle ?? '',
+		lineColor: '#ffffff',
+		lineWidth: 3,
+		lineStyle: 'solid',
 		// A new story shows the whole linked map until the author says otherwise.
-		showAreas:       true,
-		showObjects:     true,
-		showLabels:      true,
+		showAreas: true,
+		showObjects: true,
+		showLabels: true,
 		// Both opt-in: the map stays clickable and the window stays visible
 		// until the author turns them off.
 		disableMapClick: false,
-		hideWindow:      false,
-		startNodeId:     null,
-		viewUrl:         d.viewUrl  ?? '',
-		thumbnailId:     null,
-		thumbnailUrl:    '',
-		description:     '',
-		markerColor:       '#00aaff',
-		markerSize:        5,
-		markerType:        'ring',
-		markerIconId:      null,
-		markerIconUrl:     '',
+		hideWindow: false,
+		startNodeId: null,
+		thumbnailId: null,
+		thumbnailUrl: '',
+		description: '',
+		markerColor: '#00aaff',
+		markerSize: 5,
+		markerType: 'ring',
+		markerIconId: null,
+		markerIconUrl: '',
 		markerIconOffsetX: 0,
 		markerIconOffsetY: -30,
 	};
 }
 
-
-
 export default function StoryEditorApp() {
-	const d       = window.clouanspStoryEditor || ( {} as typeof window.clouanspStoryEditor );
-	const storyId = d.storyId  || 0;
-	const isNew   = d.isNew    || false;
+	const d =
+		window.clouanspStoryEditor ||
+		( {} as typeof window.clouanspStoryEditor );
+	const storyId = d.storyId || 0;
+	const isNew = d.isNew || false;
 
-	const [ settings,        setSettings        ] = useState< StorySettings >( buildInitialSettings );
-	const [ nodes,           setNodes           ] = useState< StoryNode[] >( [] );
-	const [ edges,           setEdges           ] = useState< StoryEdge[] >( [] );
-	const [ paths,           setPaths           ] = useState< StoryPath[] >( [] );
-	const [ mapData,         setMapData         ] = useState< MapRenderData | null >( null );
-	const [ mapObjects,      setMapObjects      ] = useState< MapObjectRef[] >( [] );
-	const [ mapAreas,        setMapAreas        ] = useState< MapAreaRef[] >( [] );
-	const [ activeTab,       setActiveTab       ] = useState< StoryTab >( 'settings' );
-	const [ selectedNodeId,  setSelectedNodeId  ] = useState< number | null >( null );
-	const [ canvasMode,      setCanvasMode      ] = useState< CanvasMode >( 'select' );
-	const [ edgeStartNodeId, setEdgeStartNodeId ] = useState< number | null >( null );
-	const [ isSaving,        setIsSaving        ] = useState( false );
-	const [ nodeModal,       setNodeModal       ] = useState< NodeModalState >( { open: false, nodeId: null, x: 0.5, y: 0.5 } );
-	const [ edgeModal,       setEdgeModal       ] = useState< { open: boolean; edgeId: number | null } >( { open: false, edgeId: null } );
-	const [ loading,         setLoading         ] = useState( ! isNew );
-	const { createSuccessNotice, createErrorNotice } = useDispatch( noticesStore );
+	const saves = useSaves();
+	const { createSuccessNotice } = useDispatch( noticesStore );
 
-	// ── Initial data load ─────────────────────────────────────────────────────
+	const [ activeTab, setActiveTab ] = useState< StoryTab >( 'settings' );
+	const [ viewUrl, setViewUrl ] = useState( d.viewUrl || '' );
+	const [ isSaving, setIsSaving ] = useState( false );
+	const [ settings, setSettings ] =
+		useState< StorySettings >( buildInitialSettings );
+	const graph = useStoryGraph( storyId, saves );
+	const [ mapData, setMapData ] = useState< MapRenderData | null >( null );
+
+	const [ canvasMode, setCanvasMode ] = useState< CanvasMode >( 'select' );
+	const [ selectedNodeId, setSelectedNodeId ] = useState< number | null >(
+		null
+	);
+	const [ edgeStartNodeId, setEdgeStartNodeId ] = useState< number | null >(
+		null
+	);
+	const [ nodeDialog, setNodeDialog ] = useState< NodeDialog | null >( null );
+	const [ edgeDialogId, setEdgeDialogId ] = useState< number | null >( null );
+
+	// ── Unsaved settings ──────────────────────────────────────────────────────
+
+	// What is stored, to compare with. Nodes, connections and paths have their
+	// own requests; the start node belongs to the settings.
+	const [ savedSettings, setSavedSettings ] = useState( () =>
+		JSON.stringify( settings )
+	);
+	const latestSettings = useRef( settings );
+	latestSettings.current = settings;
+	const hasUnsavedSettings = JSON.stringify( settings ) !== savedSettings;
+
+	// Creating a story ends in a page load that nobody has to confirm.
+	const isRedirecting = useRef( false );
+	useLeaveWarning(
+		() =>
+			! isRedirecting.current &&
+			( hasUnsavedSettings || saves.state !== 'saved' )
+	);
+
+	function changeSettings( changes: Partial< StorySettings > ) {
+		setSettings( ( prev ) => ( { ...prev, ...changes } ) );
+	}
+
+	// ── Loading ───────────────────────────────────────────────────────────────
+
+	// Until the story is here, the editor only holds defaults. Saving those
+	// would overwrite it.
+	const [ isLoaded, setIsLoaded ] = useState( isNew );
+	const [ loadError, setLoadError ] = useState( '' );
+
+	async function loadStory() {
+		setLoadError( '' );
+		try {
+			const { story, ...data } = await apiFetch< {
+				story: StorySettings & { id: number; viewUrl: string };
+				mapData: MapRenderData | null;
+				nodes: StoryNode[];
+				edges: StoryEdge[];
+				paths: StoryPath[];
+			} >( 'GET', `/stories/${ storyId }/data` );
+			const { viewUrl: url, ...loaded } = story;
+			setViewUrl( url );
+			setSettings( loaded );
+			setSavedSettings( JSON.stringify( loaded ) );
+			graph.load( data );
+			setMapData( data.mapData );
+			setIsLoaded( true );
+		} catch ( err ) {
+			setLoadError( errorReason( err ) );
+		}
+	}
 
 	useEffect( () => {
-		if ( isNew ) return;
-		( async () => {
-			try {
-				const data = await apiFetch< {
-					story:   StorySettings & { id: number };
-					mapData: MapRenderData | null;
-					nodes:   StoryNode[];
-					edges:   StoryEdge[];
-					paths:   StoryPath[];
-				} >( 'GET', `/stories/${ storyId }/data` );
-				setSettings( data.story );
-				setNodes( data.nodes );
-				setEdges( data.edges );
-				setPaths( data.paths ?? [] );
-				if ( data.mapData ) {
-					setMapData( data.mapData );
-					setMapObjects( data.mapData.objects );
-					setMapAreas( data.mapData.areas );
-				}
-			} catch {
-				/* load failures leave the editor empty */
-			}
-			try {
-			} catch {
-				/* ignore */
-			}
-			setLoading( false );
-		} )();
+		if ( isNew ) {
+			// "New story" in the map editor brings its map along.
+			loadMap( settings.mapId );
+		} else {
+			void loadStory();
+		}
 	}, [] );
 
-	// ── Save story settings ───────────────────────────────────────────────────
+	// Counts the maps asked for, so that a slow answer cannot replace the map
+	// picked after it.
+	const mapRequest = useRef( 0 );
 
-	async function handleSave() {
-		setIsSaving( true );
-		try {
-			const data = await apiFetch< {
-				created?: boolean;
-				editUrl?: string;
-				viewUrl?: string;
-			} >( 'POST', '/stories', {
-				story_id:           storyId,
-				title:              settings.title,
-				description:        settings.description,
-				status:             settings.status,
-				map_id:             settings.mapId ?? 0,
-				line_color:         settings.lineColor,
-				line_width:         settings.lineWidth,
-				line_style:         settings.lineStyle,
-				start_node_id:      settings.startNodeId ?? 0,
-				thumbnail_id:       settings.thumbnailId ?? 0,
-				marker_color:          settings.markerColor,
-				marker_size:           settings.markerSize,
-				marker_type:           settings.markerType,
-				marker_icon_id:        settings.markerIconId ?? 0,
-				marker_icon_offset_x:  settings.markerIconOffsetX,
-				marker_icon_offset_y:  settings.markerIconOffsetY,
-				show_areas:            settings.showAreas,
-				show_objects:          settings.showObjects,
-				show_labels:           settings.showLabels,
-				disable_map_click:     settings.disableMapClick,
-				hide_window:           settings.hideWindow,
-			} );
-			if ( data.created && data.editUrl ) {
-				window.location.href = data.editUrl;
-			} else {
-				if ( data.viewUrl !== undefined ) {
-					setSettings( ( p ) => ( { ...p, viewUrl: data.viewUrl! } ) );
-				}
-				createSuccessNotice( __( 'Story saved.', 'clouds-and-spaceships' ), {
-					type: 'snackbar',
-				} );
-			}
-		} catch ( err ) {
-			createErrorNotice(
-				( err as Error ).message || __( 'Save failed.', 'clouds-and-spaceships' ),
-				{ type: 'snackbar' }
-			);
-		} finally {
-			setIsSaving( false );
-		}
-	}
-
-	// ── Map data reload when mapId changes ────────────────────────────────────
-
-	async function handleMapChange( mapId: number | null, mapTitle: string ) {
-		setSettings( ( p ) => ( { ...p, mapId, mapTitle } ) );
+	function loadMap( mapId: number | null ) {
+		const request = ++mapRequest.current;
 		if ( ! mapId ) {
-			setMapData( null ); setMapObjects( [] ); setMapAreas( [] );
+			setMapData( null );
 			return;
 		}
-		// Reload full story data to get map render data.
-		if ( ! isNew && storyId ) {
-			try {
-				const data = await apiFetch< { mapData: MapRenderData | null } >(
-					'GET',
-					`/stories/${ storyId }/data`
+		void saves.load(
+			async () => {
+				try {
+					const map = await apiFetch< MapRenderData >(
+						'GET',
+						`/maps/${ mapId }/data`
+					);
+					if ( request === mapRequest.current ) {
+						setMapData( map );
+					}
+				} catch ( err ) {
+					if ( request === mapRequest.current ) {
+						setMapData( null );
+						throw err;
+					}
+				}
+			},
+			__( 'The map could not be loaded.', 'clouds-and-spaceships' )
+		);
+	}
+
+	// ── Story settings ────────────────────────────────────────────────────────
+
+	/** Saves the story, and with it whatever failed before. */
+	async function handleSave() {
+		setIsSaving( true );
+		await saves.retryFailed();
+		await saves.run( storeSettings, {
+			error: __(
+				'The story could not be saved.',
+				'clouds-and-spaceships'
+			),
+			key: 'settings',
+		} );
+		setIsSaving( isRedirecting.current );
+	}
+
+	async function storeSettings() {
+		const next = latestSettings.current;
+		const data = await apiFetch< {
+			created?: boolean;
+			editUrl?: string;
+			viewUrl?: string;
+		} >( 'POST', '/stories', {
+			story_id: storyId,
+			title: next.title,
+			description: next.description,
+			status: next.status,
+			map_id: next.mapId ?? 0,
+			line_color: next.lineColor,
+			line_width: next.lineWidth,
+			line_style: next.lineStyle,
+			start_node_id: next.startNodeId ?? 0,
+			thumbnail_id: next.thumbnailId ?? 0,
+			marker_color: next.markerColor,
+			marker_size: next.markerSize,
+			marker_type: next.markerType,
+			marker_icon_id: next.markerIconId ?? 0,
+			marker_icon_offset_x: next.markerIconOffsetX,
+			marker_icon_offset_y: next.markerIconOffsetY,
+			show_areas: next.showAreas,
+			show_objects: next.showObjects,
+			show_labels: next.showLabels,
+			disable_map_click: next.disableMapClick,
+			hide_window: next.hideWindow,
+		} );
+		setSavedSettings( JSON.stringify( next ) );
+		if ( data.created && data.editUrl ) {
+			isRedirecting.current = true;
+			window.location.href = data.editUrl;
+			return;
+		}
+		if ( data.viewUrl !== undefined ) {
+			setViewUrl( data.viewUrl );
+		}
+		createSuccessNotice( __( 'Story saved.', 'clouds-and-spaceships' ), {
+			type: 'snackbar',
+		} );
+	}
+
+	// ── Changes from buttons and menus ────────────────────────────────────────
+
+	/**
+	 * Deletes a node. If the story started with it, the server clears that
+	 * setting too, so it is no unsaved change here.
+	 *
+	 * @param id
+	 */
+	async function removeNode( id: number ) {
+		await graph.deleteNode( id );
+		const withoutStart = ( prev: StorySettings ) =>
+			prev.startNodeId === id ? { ...prev, startNodeId: null } : prev;
+		setSettings( withoutStart );
+		setSavedSettings( ( saved ) =>
+			JSON.stringify( withoutStart( JSON.parse( saved ) ) )
+		);
+		setSelectedNodeId( ( selected ) =>
+			selected === id ? null : selected
+		);
+	}
+
+	function deleteNode( id: number ) {
+		if (
+			// eslint-disable-next-line no-alert
+			! window.confirm(
+				__(
+					'Delete this node and all of its connections?',
+					'clouds-and-spaceships'
+				)
+			)
+		) {
+			return;
+		}
+		void saves.run( () => removeNode( id ), {
+			error: __(
+				'The node could not be deleted.',
+				'clouds-and-spaceships'
+			),
+		} );
+	}
+
+	function deleteEdge( id: number ) {
+		if (
+			// eslint-disable-next-line no-alert
+			window.confirm(
+				__( 'Delete this connection?', 'clouds-and-spaceships' )
+			)
+		) {
+			void saves.run( () => graph.deleteEdge( id ), {
+				error: __(
+					'The connection could not be deleted.',
+					'clouds-and-spaceships'
+				),
+			} );
+		}
+	}
+
+	function deletePath( path: StoryPath ) {
+		if (
+			// eslint-disable-next-line no-alert
+			window.confirm(
+				sprintf(
+					/* translators: %s: path label. */
+					__(
+						'Delete the path “%s”? Its nodes stay, without a path.',
+						'clouds-and-spaceships'
+					),
+					path.label
+				)
+			)
+		) {
+			void saves.run( () => graph.deletePath( path.id ), {
+				error: __(
+					'The path could not be deleted.',
+					'clouds-and-spaceships'
+				),
+			} );
+		}
+	}
+
+	const orderError = __(
+		'The new order could not be saved.',
+		'clouds-and-spaceships'
+	);
+
+	function moveEdge( id: number, step: -1 | 1 ) {
+		void saves.run( graph.moveEdge( id, step ), { error: orderError } );
+	}
+
+	function swapNodes( edge: StoryEdge ) {
+		const send = graph.swapNodes( edge );
+		void saves.run(
+			async () => {
+				await send();
+				// The node that takes the first place becomes the start.
+				setSettings( ( prev ) =>
+					prev.startNodeId === edge.fromNodeId
+						? { ...prev, startNodeId: edge.toNodeId }
+						: prev
 				);
-				if ( data.mapData ) {
-					setMapData( data.mapData );
-					setMapObjects( data.mapData.objects );
-					setMapAreas( data.mapData.areas );
-				}
-			} catch {
-				/* ignore — canvas keeps the previous base map */
-			}
-		}
+			},
+			{ error: orderError }
+		);
 	}
 
-	// ── Node operations ───────────────────────────────────────────────────────
+	const setStartNode = ( id: number ) =>
+		changeSettings( { startNodeId: id } );
 
-	async function handleNodeCreate( formData: NodeFormData, x: number, y: number ) {
-		try {
-			const node = await apiFetch< StoryNode >( 'POST', `/stories/${ storyId }/nodes`, {
-			x, y,
-			path_id:              formData.pathId ?? 0,
-			substory_id:          formData.substoryId ?? 0,
-			title_override:       formData.titleOverride   || null,
-			excerpt_override:     formData.excerptOverride || null,
-			icon_type:            formData.iconType,
-			icon_id:              formData.iconId ?? 0,
-			icon_color:           formData.iconColor,
-			icon_size:            formData.iconSize,
-			icon_border_color:    formData.iconBorderColor,
-			icon_border_width:    formData.iconBorderWidth,
-			icon_bg_color:        formData.iconBgColor,
-			icon_bg_shape:        formData.iconBgShape,
-			marker_type:          formData.markerType,
-			marker_icon_id:       formData.markerIconId ?? 0,
-			marker_color:         formData.markerColor,
-			marker_size:          formData.markerSize,
-			marker_icon_offset_x: formData.markerIconOffsetX,
-			marker_icon_offset_y: formData.markerIconOffsetY,
-			} );
-			setNodes( ( p ) => [ ...p, node ] );
-			return node;
-		} catch {
-			/* create failures are silent */
-		}
+	// ── Canvas ────────────────────────────────────────────────────────────────
+
+	function changeCanvasMode( mode: CanvasMode ) {
+		setCanvasMode( mode );
+		setEdgeStartNodeId( mode === 'connect' ? selectedNodeId : null );
 	}
 
-	async function handleNodeUpdate( nodeId: number, formData: NodeFormData ) {
-		try {
-			const updated = await apiFetch< StoryNode >( 'PATCH', `/nodes/${ nodeId }`, {
-			x:                    formData.x,
-			y:                    formData.y,
-			path_id:              formData.pathId ?? 0,
-			substory_id:          formData.substoryId ?? 0,
-			title_override:       formData.titleOverride   || null,
-			excerpt_override:     formData.excerptOverride || null,
-			icon_type:            formData.iconType,
-			icon_id:              formData.iconId ?? 0,
-			icon_color:           formData.iconColor,
-			icon_size:            formData.iconSize,
-			icon_border_color:    formData.iconBorderColor,
-			icon_border_width:    formData.iconBorderWidth,
-			icon_bg_color:        formData.iconBgColor,
-			icon_bg_shape:        formData.iconBgShape,
-			marker_type:          formData.markerType,
-			marker_icon_id:       formData.markerIconId ?? 0,
-			marker_color:         formData.markerColor,
-			marker_size:          formData.markerSize,
-			marker_icon_offset_x: formData.markerIconOffsetX,
-			marker_icon_offset_y: formData.markerIconOffsetY,
-			} );
-			setNodes( ( p ) => p.map( ( n ) => ( n.id === nodeId ? updated : n ) ) );
-		} catch {
-			/* update failures are silent */
-		}
-	}
-
-	async function handleNodeDelete( nodeId: number ) {
-		try {
-			await apiFetch( 'DELETE', `/nodes/${ nodeId }` );
-			setNodes( ( p ) => p.filter( ( n ) => n.id !== nodeId ) );
-			setEdges( ( p ) => p.filter( ( e ) => e.fromNodeId !== nodeId && e.toNodeId !== nodeId ) );
-			if ( selectedNodeId === nodeId )  setSelectedNodeId( null );
-		} catch {
-			/* delete failures are silent */
-		}
-	}
-
-	async function handleNodeDragEnd( nodeId: number, x: number, y: number ) {
-		try {
-			const updated = await apiFetch< StoryNode >( 'PATCH', `/nodes/${ nodeId }`, { x, y } );
-			setNodes( ( p ) => p.map( ( n ) => ( n.id === nodeId ? updated : n ) ) );
-		} catch {
-			/* position patches fail silently */
-		}
-	}
-
-	// ── Edge operations ───────────────────────────────────────────────────────
-
-	async function handleEdgeCreate( fromId: number, toId: number ) {
-		try {
-			const edge = await apiFetch< StoryEdge >( 'POST', '/edges', {
-				story_id:    storyId,
-				from_node_id: fromId,
-				to_node_id:  toId,
-			} );
-			setEdges( ( p ) => {
-				// Replace if a duplicate edge is returned.
-				const filtered = p.filter( ( e ) => e.id !== edge.id );
-				return [ ...filtered, edge ];
-			} );
-		} catch {
-			/* create failures are silent */
-		}
-	}
-
-	async function handleEdgeDelete( edgeId: number ) {
-		try {
-			await apiFetch( 'DELETE', `/edges/${ edgeId }` );
-			setEdges( ( p ) => p.filter( ( e ) => e.id !== edgeId ) );
-		} catch {
-			/* delete failures are silent */
-		}
-	}
-
-	async function handleEdgeUpdate( edgeId: number, formData: EdgeFormData ) {
-		try {
-			const updated = await apiFetch< StoryEdge >( 'PATCH', `/edges/${ edgeId }`, {
-				line_color:   formData.lineColor,
-				line_width:   formData.lineWidth,
-				line_style:   formData.lineStyle,
-			} );
-			setEdges( ( p ) => p.map( ( e ) => ( e.id === edgeId ? updated : e ) ) );
-		} catch {
-			/* update failures are silent */
-		}
-	}
-
-	// ── Path operations ───────────────────────────────────────────────────────
-
-	async function handlePathCreate( data: PathFormData ) {
-		try {
-			const path = await apiFetch< StoryPath >( 'POST', `/stories/${ storyId }/paths`, {
-				label:               data.label,
-				marker_color:        data.markerColor,
-				marker_size:         data.markerSize,
-				marker_type:         data.markerType,
-				marker_icon_id:      data.markerIconId ?? 0,
-				marker_icon_offset_x: data.markerIconOffsetX,
-				marker_icon_offset_y: data.markerIconOffsetY,
-			} );
-			setPaths( ( p ) => [ ...p, path ] );
-		} catch {
-			/* create failures are silent */
-		}
-	}
-
-	async function handlePathUpdate( pathId: number, data: PathFormData ) {
-		try {
-			const updated = await apiFetch< StoryPath >( 'PATCH', `/paths/${ pathId }`, {
-				label:               data.label,
-				marker_color:        data.markerColor,
-				marker_size:         data.markerSize,
-				marker_type:         data.markerType,
-				marker_icon_id:      data.markerIconId ?? 0,
-				marker_icon_offset_x: data.markerIconOffsetX,
-				marker_icon_offset_y: data.markerIconOffsetY,
-			} );
-			setPaths( ( p ) => p.map( ( path ) => ( path.id === pathId ? updated : path ) ) );
-		} catch {
-			/* update failures are silent */
-		}
-	}
-
-	async function handlePathDelete( pathId: number ) {
-		try {
-			await apiFetch( 'DELETE', `/paths/${ pathId }` );
-			setPaths( ( p ) => p.filter( ( path ) => path.id !== pathId ) );
-			// Clear pathId on nodes that belonged to this path.
-			setNodes( ( ns ) => ns.map( ( n ) => n.pathId === pathId ? { ...n, pathId: null } : n ) );
-		} catch {
-			/* delete failures are silent */
-		}
-	}
-
-	// ── Path node manager (Paths tab modal) ───────────────────────────────────
-
-	/** Minimal node create for the path modal: substory at canvas centre, already in the path. */
-	async function handleQuickNodeCreate( substoryId: number, pathId: number ): Promise< StoryNode | undefined > {
-		try {
-			const node = await apiFetch< StoryNode >( 'POST', `/stories/${ storyId }/nodes`, {
-				x: 0.5, y: 0.5,
-				path_id:     pathId,
-				substory_id: substoryId,
-			} );
-			setNodes( ( p ) => [ ...p, node ] );
-			return node;
-		} catch {
-			return undefined;
-		}
-	}
-
-	/**
-	 * Applies the modal's result: path membership, then a linear connection
-	 * chain in list order. Connections between the affected nodes that aren't
-	 * part of the new chain are removed; connections to outside nodes stay.
-	 */
-	async function handlePathNodesApply( pathId: number, orderedIds: number[], removedIds: number[] ) {
-		try {
-			for ( const id of removedIds ) {
-				const updated = await apiFetch< StoryNode >( 'PATCH', `/nodes/${ id }`, { path_id: 0 } );
-				setNodes( ( p ) => p.map( ( n ) => ( n.id === id ? updated : n ) ) );
-			}
-			for ( const id of orderedIds ) {
-				const node = nodes.find( ( n ) => n.id === id );
-				if ( node && node.pathId !== pathId ) {
-					const updated = await apiFetch< StoryNode >( 'PATCH', `/nodes/${ id }`, { path_id: pathId } );
-					setNodes( ( p ) => p.map( ( n ) => ( n.id === id ? updated : n ) ) );
-				}
-			}
-
-			const affected = new Set( [ ...orderedIds, ...removedIds ] );
-			const desired  = new Set< string >();
-			for ( let i = 0; i < orderedIds.length - 1; i++ ) {
-				desired.add( `${ orderedIds[ i ] }-${ orderedIds[ i + 1 ] }` );
-			}
-
-			for ( const edge of edges ) {
-				const key = `${ edge.fromNodeId }-${ edge.toNodeId }`;
-				if ( affected.has( edge.fromNodeId ) && affected.has( edge.toNodeId ) && ! desired.has( key ) ) {
-					await apiFetch( 'DELETE', `/edges/${ edge.id }` );
-					setEdges( ( p ) => p.filter( ( e ) => e.id !== edge.id ) );
-				}
-			}
-
-			const existing = new Set( edges.map( ( e ) => `${ e.fromNodeId }-${ e.toNodeId }` ) );
-			for ( const key of desired ) {
-				if ( existing.has( key ) ) continue;
-				const [ from, to ] = key.split( '-' ).map( Number );
-				const edge = await apiFetch< StoryEdge >( 'POST', '/edges', {
-					story_id:     storyId,
-					from_node_id: from,
-					to_node_id:   to,
-				} );
-				setEdges( ( p ) => {
-					const filtered = p.filter( ( e ) => e.id !== edge.id );
-					return [ ...filtered, edge ];
-				} );
-			}
-
-			createSuccessNotice( __( 'Path nodes updated.', 'clouds-and-spaceships' ), { type: 'snackbar' } );
-		} catch ( err ) {
-			createErrorNotice(
-				( err as Error ).message || __( 'Updating path nodes failed.', 'clouds-and-spaceships' ),
-				{ type: 'snackbar' }
-			);
-		}
-	}
-
-
-	// ── Edge reorder ─────────────────────────────────────────────────────────
-
-	async function handleEdgeReorder( edgeId: number, sortOrder: number ) {
-		try {
-			const updated = await apiFetch< StoryEdge >( 'PATCH', `/edges/${ edgeId }`, { sort_order: sortOrder } );
-			setEdges( ( p ) => p.map( ( e ) => ( e.id === edgeId ? updated : e ) ) );
-		} catch {
-			/* reorder failures are silent */
-		}
-	}
-
-	// ── Node sequence swap ───────────────────────────────────────────────────
-
-	/**
-	 * Swaps the two nodes joined by `pivot` in the story sequence: the pivot
-	 * edge reverses, and every other connection touching either node trades
-	 * that endpoint for the other node. Node positions on the canvas stay put —
-	 * only the connections are rewired. If the earlier node was the start node,
-	 * the start flag moves to the node taking its place.
-	 */
-	async function handleSequenceSwap( pivot: StoryEdge ) {
-		const n = pivot.fromNodeId;
-		const m = pivot.toNodeId;
-
-		// Reverse the pivot first so the earlier node has no outgoing edge left
-		// when its replacement inherits the successor connections.
-		const changes: { id: number; from: number; to: number }[] = [
-			{ id: pivot.id, from: m, to: n },
-		];
-		for ( const e of edges ) {
-			if ( e.id === pivot.id ) continue;
-			const from = e.fromNodeId === n ? m : e.fromNodeId === m ? n : e.fromNodeId;
-			const to   = e.toNodeId   === n ? m : e.toNodeId   === m ? n : e.toNodeId;
-			if ( from !== e.fromNodeId || to !== e.toNodeId ) {
-				changes.push( { id: e.id, from, to } );
-			}
-		}
-
-		try {
-			for ( const c of changes ) {
-				const updated = await apiFetch< StoryEdge >( 'PATCH', `/edges/${ c.id }`, {
-					from_node_id: c.from,
-					to_node_id:   c.to,
-				} );
-				setEdges( ( p ) => p.map( ( e ) => ( e.id === c.id ? updated : e ) ) );
-			}
-			if ( settings.startNodeId === n ) {
-				setSettings( ( p ) => ( { ...p, startNodeId: m } ) );
-			}
-		} catch ( err ) {
-			createErrorNotice(
-				( err as Error ).message || __( 'Reordering failed.', 'clouds-and-spaceships' ),
-				{ type: 'snackbar' }
-			);
-			// A partial rewire leaves the local graph stale — resync from the server.
-			try {
-				const data = await apiFetch< { edges: StoryEdge[] } >( 'GET', `/stories/${ storyId }/data` );
-				setEdges( data.edges );
-			} catch {
-				/* keep local state if the resync fails too */
-			}
-		}
-	}
-
-	// ── Canvas mode key handler ───────────────────────────────────────────────
-
-	useEffect( () => {
-		if ( canvasMode !== 'connect' ) return;
-		function onKey( e: KeyboardEvent ) {
-			if ( e.key === 'Escape' || e.key === 'Enter' ) {
-				setCanvasMode( 'select' );
-				setEdgeStartNodeId( null );
-			}
-		}
-		document.addEventListener( 'keydown', onKey );
-		return () => document.removeEventListener( 'keydown', onKey );
-	}, [ canvasMode ] );
-
-	// ── Canvas interaction ────────────────────────────────────────────────────
-
-	function exitConnectMode() {
-		setCanvasMode( 'select' );
-		setEdgeStartNodeId( null );
+	function connectFrom( nodeId: number ) {
+		setSelectedNodeId( nodeId );
+		setEdgeStartNodeId( nodeId );
+		setCanvasMode( 'connect' );
 	}
 
 	function handleNodeClick( nodeId: number ) {
-		if ( canvasMode === 'connect' ) {
-			if ( edgeStartNodeId === null || edgeStartNodeId === nodeId ) {
-				exitConnectMode();
-			} else {
-				handleEdgeCreate( edgeStartNodeId, nodeId );
-				setEdgeStartNodeId( nodeId );
-				setSelectedNodeId( nodeId );
-			}
-		} else {
+		if ( canvasMode !== 'connect' ) {
 			setSelectedNodeId( nodeId );
+			return;
 		}
+		if ( edgeStartNodeId === nodeId ) {
+			changeCanvasMode( 'select' );
+			return;
+		}
+		if ( edgeStartNodeId !== null ) {
+			void saves.run( () => graph.createEdge( edgeStartNodeId, nodeId ), {
+				error: __(
+					'The connection could not be added.',
+					'clouds-and-spaceships'
+				),
+				// Nodes clicked quickly one after the other stay in order.
+				lane: 'edges',
+			} );
+		}
+		connectFrom( nodeId );
 	}
 
 	function handleCanvasClick( x: number, y: number ) {
 		if ( canvasMode === 'connect' ) {
-			exitConnectMode();
-			return;
-		}
-		if ( isNew ) {
-			createErrorNotice(
-				__( 'Save the story first before adding nodes.', 'clouds-and-spaceships' ),
-				{ type: 'snackbar' }
-			);
-			return;
-		}
-		if ( canvasMode === 'select' && selectedNodeId !== null ) {
-			handleNodeDragEnd( selectedNodeId, x, y );
+			changeCanvasMode( 'select' );
+		} else if ( canvasMode === 'add' ) {
+			setNodeDialog( { id: null, x, y } );
+		} else if ( selectedNodeId !== null ) {
+			graph.moveNode( selectedNodeId, x, y );
 			setSelectedNodeId( null );
-			return;
-		}
-		if ( canvasMode === 'add' ) {
-			setNodeModal( { open: true, nodeId: null, x, y } );
 		}
 	}
 
-	function handleEdgeClick( edgeId: number ) {
-		setEdgeModal( { open: true, edgeId } );
+	function handleTabChange( tab: StoryTab ) {
+		changeCanvasMode( 'select' );
+		setSelectedNodeId( null );
+		setActiveTab( tab );
 	}
 
-	function handleStartEdgeFrom( fromNodeId: number ) {
-		setSelectedNodeId( fromNodeId );
-		setEdgeStartNodeId( fromNodeId );
-		setCanvasMode( 'connect' );
-	}
-
-	function handleCanvasModeChange( mode: CanvasMode ) {
-		setEdgeStartNodeId( mode === 'connect' ? selectedNodeId : null );
-		setCanvasMode( mode );
-	}
-
-	// ── Modal save ────────────────────────────────────────────────────────────
-
-	async function handleModalSave( formData: NodeFormData ) {
-		if ( nodeModal.nodeId === null ) {
-			await handleNodeCreate( formData, formData.x, formData.y );
-		} else {
-			await handleNodeUpdate( nodeModal.nodeId, formData );
-		}
-		setNodeModal( { open: false, nodeId: null, x: 0, y: 0 } );
+	function closeNodeDialog() {
+		setNodeDialog( null );
 		setSelectedNodeId( null );
 	}
 
-	// ── Tab change ────────────────────────────────────────────────────────────
-
-	function handleTabChange( tab: StoryTab ) {
-		if ( tab !== 'canvas' ) {
-			exitConnectMode();
-			setSelectedNodeId( null );
-		}
-		setActiveTab( tab );
-	}
+	const addNode = () => setNodeDialog( { id: null, x: 0.5, y: 0.5 } );
+	const editNode = ( id: number ) => setNodeDialog( { id } );
 
 	// ── Render ────────────────────────────────────────────────────────────────
 
 	const pageTitle = isNew
-		? __( 'New Story', 'clouds-and-spaceships' )
-		: sprintf(
-				/* translators: %s: story title. */
-				__( 'Edit: %s', 'clouds-and-spaceships' ),
-				settings.title || __( '(no title)', 'clouds-and-spaceships' )
-		  );
-	const selectedNode = nodes.find( ( n ) => n.id === selectedNodeId ) ?? null;
-
-	if ( loading ) {
-		return <div className="clouansp-story-editor"><div className="clouansp-loading">{ __( 'Loading…', 'clouds-and-spaceships' ) }</div></div>;
-	}
+		? __( 'New story', 'clouds-and-spaceships' )
+		: settings.title || __( '(no title)', 'clouds-and-spaceships' );
+	const dialogNode =
+		graph.nodes.find( ( n ) => n.id === nodeDialog?.id ) ?? null;
+	const dialogEdge = graph.edges.find( ( e ) => e.id === edgeDialogId );
+	const titleOf = ( id: number ) => {
+		const node = graph.nodes.find( ( n ) => n.id === id );
+		return node ? nodeTitle( node ) : `#${ id }`;
+	};
 
 	return (
-		<div className="clouansp-story-editor clouansp-map-editor">
+		<div className="clouansp-editor clouansp-editor--story">
 			<EditorHeader
 				pageTitle={ pageTitle }
 				overviewUrl={ d.overviewUrl || '#' }
-				viewUrl={ ! isNew ? settings.viewUrl : '' }
+				viewUrl={ isNew ? '' : viewUrl }
 				status={ settings.status }
+				onStatusChange={ ( status: PostStatus ) =>
+					changeSettings( { status } )
+				}
+				saveState={
+					isLoaded
+						? headerState( isNew, saves.state, hasUnsavedSettings )
+						: undefined
+				}
 				isSaving={ isSaving }
-				onStatusChange={ ( s: PostStatus ) => setSettings( ( p ) => ( { ...p, status: s } ) ) }
 				onSave={ handleSave }
-				backLabel={ __( 'All Stories', 'clouds-and-spaceships' ) }
-				viewLabel={ __( 'View Story', 'clouds-and-spaceships' ) }
-				saveLabel={ __( 'Save Story', 'clouds-and-spaceships' ) }
+				backLabel={ __( 'All stories', 'clouds-and-spaceships' ) }
+				viewLabel={ __( 'View story', 'clouds-and-spaceships' ) }
+				saveLabel={ __( 'Save story', 'clouds-and-spaceships' ) }
 			/>
 
-			<div className="clouansp-map-editor__main">
-				<div className="clouansp-map-editor__body">
-					<TabBar activeTab={ activeTab } onChange={ handleTabChange } />
+			{ ! isLoaded && ! loadError && (
+				<div className="clouansp-loading">
+					{ __( 'Loading…', 'clouds-and-spaceships' ) }
+				</div>
+			) }
 
-					<div className="clouansp-map-editor__content">
+			{ loadError && (
+				<div className="clouansp-loading" role="alert">
+					<Callout tone="error">
+						{ __(
+							'The story could not be loaded.',
+							'clouds-and-spaceships'
+						) }{ ' ' }
+						{ loadError }
+					</Callout>
+					<Button variant="secondary" onClick={ loadStory }>
+						{ __( 'Try again', 'clouds-and-spaceships' ) }
+					</Button>
+				</div>
+			) }
+
+			{ isLoaded && (
+				<div className="clouansp-editor__main">
+					<StoryModeRail
+						activeTab={ activeTab }
+						isNew={ isNew }
+						onChange={ handleTabChange }
+					/>
+					<ModeContent mode={ activeTab }>
 						{ activeTab === 'settings' && (
 							<SettingsPanel
 								settings={ settings }
-								onChange={ setSettings }
-								onMapChange={ handleMapChange }
+								isMapHidden={
+									!! mapData && mapData.status !== 'publish'
+								}
+								onChange={ changeSettings }
+								onMapChange={ ( mapId, mapTitle ) => {
+									changeSettings( { mapId, mapTitle } );
+									loadMap( mapId );
+								} }
+								note={
+									isNew && (
+										<Callout tone="info">
+											{ __(
+												'Save the story once to add nodes and paths.',
+												'clouds-and-spaceships'
+											) }
+										</Callout>
+									)
+								}
 							/>
 						) }
-
 						{ activeTab === 'canvas' && (
-							<StoryCanvasPanel
-								isNew={ isNew }
+							<CanvasNodeList
+								nodes={ graph.nodes }
+								edges={ graph.edges }
+								paths={ graph.paths }
+								startNodeId={ settings.startNodeId }
+								selectedNodeId={ selectedNodeId }
+								onAdd={ addNode }
+								onSelect={ handleNodeClick }
+								onEdit={ editNode }
+								onDelete={ deleteNode }
+								onSetStartNode={ setStartNode }
+								onMoveEdge={ moveEdge }
+								onSwapNodes={ swapNodes }
+								onStyleEdge={ setEdgeDialogId }
+								onDeleteEdge={ deleteEdge }
+								onConnectFrom={ connectFrom }
+							/>
+						) }
+						{ ( activeTab === 'settings' ||
+							activeTab === 'canvas' ) && (
+							<StoryStage
+								isPreview={ activeTab === 'settings' }
 								settings={ settings }
-								nodes={ nodes }
-								edges={ edges }
-								paths={ paths }
+								onSettingsChange={ changeSettings }
+								graph={ graph }
 								mapData={ mapData }
-								mapObjects={ mapObjects }
-								mapAreas={ mapAreas }
-								canvasMode={ canvasMode }
+								mode={ canvasMode }
+								onModeChange={ changeCanvasMode }
 								selectedNodeId={ selectedNodeId }
 								edgeStartNodeId={ edgeStartNodeId }
-								onSettingsChange={ setSettings }
-								onCanvasModeChange={ handleCanvasModeChange }
-								onNodeClick={ handleNodeClick }
-								onCanvasClick={ handleCanvasClick }
-								onEdgeClick={ handleEdgeClick }
-								onNodeDragEnd={ handleNodeDragEnd }
-								onSelectNode={ setSelectedNodeId }
-								onEditNode={ ( id ) => {
-									setSelectedNodeId( id );
-									setNodeModal( { open: true, nodeId: id, x: 0, y: 0 } );
+								handlers={ {
+									onNodeClick: handleNodeClick,
+									onCanvasClick: handleCanvasClick,
+									onEdgeClick: setEdgeDialogId,
+									onNodeDragEnd: graph.moveNode,
 								} }
-								onDeleteNode={ handleNodeDelete }
-								onSetStartNode={ ( id ) => setSettings( ( p ) => ( { ...p, startNodeId: id } ) ) }
-								onEdgeReorder={ handleEdgeReorder }
-								onEdgeDelete={ handleEdgeDelete }
-								onStartEdgeFrom={ handleStartEdgeFrom }
-								onEditEdge={ ( edgeId ) => setEdgeModal( { open: true, edgeId } ) }
-								onSequenceSwap={ handleSequenceSwap }
+								onEditNode={ editNode }
+								onDeleteNode={ deleteNode }
+								onDeselect={ () => setSelectedNodeId( null ) }
 							/>
 						) }
-
-
 						{ activeTab === 'nodes' && (
 							<NodesPanel
-								nodes={ nodes }
-								edges={ edges }
-								paths={ paths }
+								nodes={ graph.nodes }
+								edges={ graph.edges }
+								paths={ graph.paths }
 								startNodeId={ settings.startNodeId }
-								onEditNode={ ( id ) => {
-									setSelectedNodeId( id );
-									setNodeModal( { open: true, nodeId: id, x: 0, y: 0 } );
-								} }
-								onDeleteNode={ handleNodeDelete }
-								onSetStartNode={ ( id ) => setSettings( ( p ) => ( { ...p, startNodeId: id } ) ) }
-								onEdgeReorder={ handleEdgeReorder }
-								onEdgeDelete={ handleEdgeDelete }
-								onEditEdge={ ( id ) => setEdgeModal( { open: true, edgeId: id } ) }
+								onAddNode={ addNode }
+								onEditNode={ editNode }
+								onDeleteNode={ deleteNode }
+								onSetStartNode={ setStartNode }
+								onMoveEdge={ moveEdge }
+								onDeleteEdge={ deleteEdge }
+								onStyleEdge={ setEdgeDialogId }
 							/>
 						) }
-
 						{ activeTab === 'paths' && (
 							<PathsPanel
-								paths={ paths }
-								nodes={ nodes }
-								edges={ edges }
-								onCreatePath={ handlePathCreate }
-								onUpdatePath={ handlePathUpdate }
-								onDeletePath={ handlePathDelete }
-								onQuickNodeCreate={ handleQuickNodeCreate }
-								onPathNodesApply={ handlePathNodesApply }
+								graph={ graph }
+								saves={ saves }
+								onDeletePath={ deletePath }
 							/>
 						) }
-
-					</div>
+					</ModeContent>
 				</div>
-			</div>
+			) }
 
-			{ nodeModal.open && (
+			{ nodeDialog && ( nodeDialog.id === null || dialogNode ) && (
 				<NodeModal
-					nodeId={ nodeModal.nodeId }
-					// Looked up from the modal's own nodeId, not from the
-					// selection: entering Add mode leaves any previously
-					// selected node selected, and passing that here filled the
-					// new-node form with the old node's settings.
-					existingNode={
-						nodeModal.nodeId !== null
-							? nodes.find(
-									( n ) => n.id === nodeModal.nodeId
-							  ) ?? null
-							: null
+					node={ dialogNode }
+					position={
+						nodeDialog.id === null ? nodeDialog : dialogNode!
 					}
-					initialX={ nodeModal.x }
-					initialY={ nodeModal.y }
-					paths={ paths }
-					onSave={ handleModalSave }
-					onClose={ () => {
-						setNodeModal( { open: false, nodeId: null, x: 0, y: 0 } );
-						setSelectedNodeId( null );
-					} }
+					paths={ graph.paths }
+					onSave={ ( form ) =>
+						saves.track< unknown >( () =>
+							dialogNode
+								? graph.updateNode( dialogNode.id, form )
+								: graph.createNode( form )
+						)
+					}
+					onDelete={ () =>
+						saves.track( () => removeNode( dialogNode!.id ) )
+					}
+					onClose={ closeNodeDialog }
 				/>
 			) }
 
-			{ edgeModal.open && ( () => {
-				const edge = edges.find( e => e.id === edgeModal.edgeId );
-				return edge ? (
-					<EdgeStyleModal
-						edge={ edge }
-						storyColor={ settings.lineColor }
-						storyWidth={ settings.lineWidth }
-						storyStyle={ settings.lineStyle }
-						onSave={ handleEdgeUpdate }
-						onDelete={ handleEdgeDelete }
-						onClose={ () => setEdgeModal( { open: false, edgeId: null } ) }
-					/>
-				) : null;
-			} )() }
+			{ dialogEdge && (
+				<EdgeStyleModal
+					edge={ dialogEdge }
+					from={ titleOf( dialogEdge.fromNodeId ) }
+					to={ titleOf( dialogEdge.toNodeId ) }
+					story={ settings }
+					onSave={ ( form ) =>
+						saves.track( () =>
+							graph.styleEdge( dialogEdge.id, form )
+						)
+					}
+					onDelete={ () =>
+						saves.track( () => graph.deleteEdge( dialogEdge.id ) )
+					}
+					onClose={ () => setEdgeDialogId( null ) }
+				/>
+			) }
 
 			<Notices />
 		</div>

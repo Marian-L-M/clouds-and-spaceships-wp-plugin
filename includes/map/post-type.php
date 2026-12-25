@@ -124,14 +124,28 @@ function clouansp_map_suite_editor_url(int $map_id = 0): string {
  * $search matches the title only. The overview lists maps by name, so a
  * full-text match would surface maps whose body happens to mention the term
  * while their title does not — confusing in a list that shows no body text.
+ *
+ * $list carries sorting and filters, see clouansp_admin_list_read_request().
  */
-function clouansp_map_suite_map_query_args(string $search = ''): array {
-	$args = [
+function clouansp_map_suite_map_query_args(string $search = '', array $list = []): array {
+	$args = array_merge([
 		'post_type'   => 'clouansp_map',
 		'post_status' => ['publish', 'draft', 'private'],
-		'orderby'     => 'date',
-		'order'       => 'DESC',
-	];
+	], clouansp_admin_list_query_args($list));
+
+	$mode = $list['filters']['map_mode'] ?? '';
+	if ($mode !== '') {
+		// A normal map has an empty value, or no row at all when it was made
+		// before MasterMaps existed.
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		$args['meta_query'] = $mode === 'master'
+			? [['key' => '_clouansp_map_is_master', 'value' => '1']]
+			: [
+				'relation' => 'OR',
+				['key' => '_clouansp_map_is_master', 'compare' => 'NOT EXISTS'],
+				['key' => '_clouansp_map_is_master', 'value' => '1', 'compare' => '!='],
+			];
+	}
 
 	if ($search !== '') {
 		$args['s']              = $search;
@@ -204,22 +218,22 @@ function clouansp_map_suite_zoom_color_style(int $map_id = 0): string {
 	return $css;
 }
 
-function clouansp_map_suite_get_all_maps(int $take = -1, int $skip = 0, string $search = ''): array {
-	return get_posts(array_merge(clouansp_map_suite_map_query_args($search), [
+function clouansp_map_suite_get_all_maps(int $take = -1, int $skip = 0, string $search = '', array $list = []): array {
+	return get_posts(array_merge(clouansp_map_suite_map_query_args($search, $list), [
 		'posts_per_page' => $take,
 		'offset'         => $skip,
 	]));
 }
 
-function clouansp_map_suite_count_maps(string $search = ''): int {
-	// The unfiltered total comes from the cached per-status counts; only a
-	// search needs a real query, and then found_posts is the cheapest answer.
-	if ($search === '') {
+function clouansp_map_suite_count_maps(string $search = '', array $list = []): int {
+	// The whole list comes from the cached per-status counts; only a search or
+	// a filter needs a real query, and then found_posts is the cheapest answer.
+	if ($search === '' && empty($list['filters'])) {
 		$counts = wp_count_posts('clouansp_map');
 		return (int) $counts->publish + (int) $counts->draft + (int) $counts->private;
 	}
 
-	$query = new WP_Query(array_merge(clouansp_map_suite_map_query_args($search), [
+	$query = new WP_Query(array_merge(clouansp_map_suite_map_query_args($search, $list), [
 		'posts_per_page'         => 1,
 		'fields'                 => 'ids',
 		'update_post_meta_cache' => false,

@@ -1,5 +1,6 @@
 import type {
 	AreaType,
+	LabelPlacement,
 	ObjectDisplayMode,
 	ObjectType,
 	ShapeType,
@@ -35,11 +36,12 @@ export interface WpClassicEditor {
 	remove( id: string ): void;
 }
 
-/** The subset of a TinyMCE instance the Description tab reads back. */
+/** The subset of a TinyMCE instance the Description mode reads back. */
 export interface TinyMceEditor {
-	on( events: string, handler: () => void ): void;
-	getContent(): string;
-	isHidden(): boolean;
+	on: ( events: string, handler: () => void ) => void;
+	getContent: () => string;
+	isHidden: () => boolean;
+	isDirty: () => boolean;
 }
 
 declare global {
@@ -51,7 +53,7 @@ declare global {
 			editor?: WpClassicEditor;
 			oldEditor?: WpClassicEditor;
 		};
-		tinymce?: { get( id: string ): TinyMceEditor | null };
+		tinymce?: { get: ( id: string ) => TinyMceEditor | null };
 	}
 }
 
@@ -107,15 +109,23 @@ export interface ClouanspMapSuiteGlobal {
 	restUrl: string;
 	wpRestUrl: string;
 	iconsUrl: string;
+	/** Whether the user may add files to the Media Library. */
+	canUpload: boolean;
 }
 
 // ── Primitive unions ──────────────────────────────────────────────────────────
 
 export type PostStatus = 'publish' | 'draft' | 'private';
-// AreaType, ObjectDisplayMode, ObjectType and ShapeType are derived from the
-// choice lists in choices.ts, so each union and its form dropdown cannot drift
-// apart.
-export type { AreaType, ObjectDisplayMode, ObjectType, ShapeType };
+// AreaType, LabelPlacement, ObjectDisplayMode, ObjectType and ShapeType are
+// derived from the choice lists in choices.ts, so each union and its form
+// control cannot drift apart.
+export type {
+	AreaType,
+	LabelPlacement,
+	ObjectDisplayMode,
+	ObjectType,
+	ShapeType,
+};
 export type InfoboxSource = 'manual' | 'post';
 export type IconSource = 'svg' | 'image';
 export type BgType = 'color' | 'image';
@@ -128,7 +138,6 @@ export type Tab =
 	| 'hierarchy'
 	| 'preview'
 	| 'stories';
-export type LabelPlacement = 'centered' | 'indicator';
 
 // ── Canvas ────────────────────────────────────────────────────────────────────
 
@@ -488,21 +497,3 @@ export type LabelSavePayload = Omit<
 	LabelFormData,
 	'infobox_image_url' | 'linked_post_label'
 >;
-
-// ── Canvas callback signatures (used to avoid circular imports) ───────────────
-
-export type DrawAreaFn = (
-	ctx: CanvasRenderingContext2D,
-	area: MapArea,
-	W: number,
-	H: number,
-	isSelected: boolean,
-	repoNodeIdx: number | null,
-	repoCursor: CanvasPoint | null
-) => void;
-
-export type DrawObjectFn = (
-	ctx: CanvasRenderingContext2D,
-	obj: MapObject,
-	isSelected: boolean
-) => Promise< void >;

@@ -42,7 +42,7 @@ export default function PostPicker( {
 	}, [ postType, search ] );
 
 	return (
-		<div className="clouansp-transfer__picker">
+		<div className="clouansp-transfer-picker">
 			<SearchControl
 				__nextHasNoMarginBottom
 				value={ search }
@@ -71,7 +71,7 @@ export default function PostPicker( {
 							>
 								{ post.title }
 							</Button>{ ' ' }
-							<span className="clouansp-transfer__muted">
+							<span className="clouansp-transfer-picker__type">
 								{ post.typeLabel }
 								{ post.status && post.status !== 'publish'
 									? ` · ${ post.status }`

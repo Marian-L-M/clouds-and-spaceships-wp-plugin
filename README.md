@@ -50,40 +50,56 @@ clouds-and-spaceships.php      bootstrap: constants, requires, blocks, lifecycle
 uninstall.php                  drops tables + options always, posts only on opt-in
 includes/
   settings-page.php            the tabbed CNS settings screen (clouansp_admin_tabs filter)
+  settings-components.php      markup the tabs share: page header, cards, rows, save bar
+  admin-list.php               the Maps, Stories and Substories lists: search, sorting,
+                               filters, paging
   archive.php                  story + wiki archives: on/off, slug, rewrite flush
   cache.php                    render-row cache for the map and story tables
   capabilities.php             clouansp_manage_maps / clouansp_manage_stories
+  uid.php                      content UUIDs, which the import matches posts by
   map-template.php             single-clouansp_map + single-clouansp_story block templates
   info/                        the Info tab
   wiki/                        settings, wiki CPT, glossary, the Wiki + Glossary tabs
   map/                         map CPT, tables, public map-data API, admin + REST
   story/                       story CPTs, tables, serializers, admin + REST
+  transfer/                    export, import, and references the import could not match
 assets/css/                    frontend stylesheets (wiki layout, glossary terms)
 templates/                     block template layouts for map/story and wiki
 src/
   blocks/                      all eight blocks (flat — required by --blocks-manifest)
   map/  story/                 the two admin React apps
   shared/                      code both editors use (see below)
-  map-panel/                   the Stories tab inside the map editor
-  admin-settings/              the CNS settings screen bundle (layout, data-confirm
-                               prompts, data-autosubmit selects)
+  map-panel/                   the Stories mode inside the map editor
+  transfer/                    the Import / Export app
+  admin-settings/              the CNS settings screen bundle (layout, menus, settings
+                               forms, data-confirm prompts, data-autosubmit selects)
   formats/glossary/            glossary inline rich-text format
 ```
 
 Settings tabs register through the `clouansp_admin_tabs` filter and currently are,
-in order: Info, Wiki, Glossary, Maps, Icons, Stories, Substories. Info comes first,
-so the top-level CNS menu entry opens it.
+in order: Info, Wiki, Glossary, Maps, Icons, Stories, Substories, Import / Export.
+Info comes first, so the top-level CNS menu entry opens it. A tab can name a
+Dashicon in the optional `icon` key; without one it shows its label only.
 
 ### `src/shared/`
 
-| Path                                                              | Used by                                                    |
-| ----------------------------------------------------------------- | ---------------------------------------------------------- |
-| `admin/ColorField`, `Notices`, `EditorHeader`, `TabBar`, `api.ts` | both admin apps                                            |
-| `map-geometry.ts`                                                 | map + story canvases, editor and frontend                  |
-| `frontend/drawer.js`                                              | infobox drawer for the map and story blocks                |
-| `frontend/layer-toggles.js`                                       | areas/objects/labels toggles for both blocks               |
-| `scss/_drawer.scss`                                               | infobox drawer styling, for whichever block is on the page |
-| `scss/` (rest)                                                    | tokens, shared admin rules, badges                         |
+| Path                                                          | What it is                                                                         |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `admin/EditorHeader`, `ModeRail`, `ModeLayout`                | frame of both editors: header with the save state, the modes, side panel and stage |
+| `admin/CanvasZoomWrap`, `CanvasTools`                         | zoom, fullscreen and the floating toolbar of a canvas                              |
+| `admin/useCanvasKeyboard.ts`, `canvasKeys.ts`, `Shortcuts`    | canvas shortcuts, when they may act, and the dialog that lists them                |
+| `admin/saves.ts`                                              | the save tracker behind "All changes saved"                                        |
+| `admin/Section`, `Dialog`, `ActionMenu`, `Callout`, `Notices` | panel section, dialog, ⋮ menu, inline remark, snackbar notices                     |
+| `admin/ColorField`, `NumberField`, `ImageField`, …            | form fields; `SegmentedControl` and `MediaSelectButton` belong here too            |
+| `admin/icons.tsx`, `api.ts`                                   | icons `@wordpress/icons` lacks; the REST wrapper                                   |
+| `map-geometry.ts`                                             | map + story canvases, editor and frontend                                          |
+| `frontend/drawer.js`                                          | shell of the infobox drawer for the map and story blocks                           |
+| `frontend/map-infobox.js`                                     | content of a map's infobox drawer, for both blocks and the map editor's Preview    |
+| `frontend/layer-toggles.js`                                   | areas/objects/labels toggles for both blocks                                       |
+| `scss/_tokens.scss`                                           | colors, spacing, radii, screen sizes: the only place for new values                |
+| `scss/_editor.scss`, `_admin.scss`                            | everything the two editors look alike in                                           |
+| `scss/_badges.scss`, `_callout.scss`                          | badges and remarks, on the settings screens too                                    |
+| `scss/_drawer.scss`                                           | infobox drawer styling, for whichever block is on the page                         |
 
 ### What the merge deduplicated
 
@@ -96,15 +112,11 @@ so the top-level CNS menu entry opens it.
 | 3 rewrite-flush flags and init handlers                                                            | one `clouansp_needs_rewrite_flush` flag          |
 | 2 DB version options and upgrade routines                                                          | one `clouansp_db_version`                        |
 | `ColorField` / `Notices` (byte-identical copies)                                                   | `src/shared/admin/`                              |
-| `EditorHeader` / `TabBar` (near-identical)                                                         | `src/shared/admin/`, entity labels as props      |
+| `EditorHeader` / `TabBar` (near-identical)                                                         | `src/shared/admin/`, now with `ModeRail`         |
 | 2 `apiFetch` wrappers                                                                              | `src/shared/admin/api.ts`                        |
 | ~120 lines of byte-identical admin CSS                                                             | `src/shared/scss/_admin.scss`                    |
 | infobox drawer + layer toggles duplicated in the map and story `view.js`                           | `src/shared/frontend/`                           |
 | drawer CSS that only shipped with the map block, leaving a story-only page with an unstyled drawer | `src/shared/scss/_drawer.scss`, used by both     |
-
-Rules the two editors genuinely styled differently — panel padding, badge
-variants, the settings grid — stayed in their own sheets, so neither editor
-changed appearance.
 
 **Still duplicated:** `setupZoomControls` in `src/blocks/map/view.js` and
 `src/blocks/story/view.js` is ~86% identical. It differs in the scroll
@@ -126,12 +138,172 @@ branches are unreachable, so they are gone:
     map extracted infoboxes from a linked post.
 -   `wp_style_is( …, 'registered' )` before the map block enqueued infobox styles.
 -   The `cns_map_editor_extensions` filter and its `hasStorySuite` flag, which let
-    the story plugin add the map editor's Stories tab. The tab is always there now.
+    the story plugin add the map editor's Stories mode. It is always there now.
 -   `post_type_exists()` guards around `register_post_type()`.
 
 ---
 
-### Block deprecations
+## Admin screens
+
+### Settings screens and lists
+
+Every tab prints its own page header with the only `<h1>`, then
+`<hr class="wp-header-end">`. Core moves all notices to that line, so without it
+they land inside the header or a card.
+
+The lists are GET forms and links and the settings forms have a plain submit
+button. All of it works without JavaScript, `src/admin-settings/` only makes it
+more comfortable.
+
+The Wiki and the Glossary tab save into one option, `clouansp_wiki_settings`.
+WordPress runs a sanitize callback twice when an option is saved for the first
+time, and the second time it gets its own output. So
+`clouansp_sanitize_wiki_settings()` must never take a missing key for a switch
+that was turned off. `test-wiki-settings.php` covers this.
+
+### Editors
+
+Both editors are built from the same parts: a header, a rail with the modes, a
+side panel and a stage with the canvas. The map editor has the modes Settings,
+Description, Objects, Areas, Labels, Preview and Stories, or Settings,
+Description and Hierarchy for a MasterMap. The story editor has Settings,
+Canvas, Nodes and Paths.
+
+Objects, areas, labels and regions behave alike. What differs is in
+`src/map/admin/app/itemKinds.ts` (routes, texts, how a row, its form and the
+request body translate into each other), what they share in `ItemDetails.tsx`,
+`useItems.ts` and `panels/ItemsMode.tsx`.
+
+Requests that change something run through the `SaveTracker` in
+`src/shared/admin/saves.ts`. It keeps their order, reports failures, and knows
+whether everything on screen is stored. A request that bypasses it can make
+"All changes saved" untrue.
+
+### Screen sizes
+
+| Viewport        | Behavior                                                              |
+| --------------- | --------------------------------------------------------------------- |
+| 1440 px and up  | full spacing                                                          |
+| 1024 to 1439 px | same layout; spacing and larger type shrink, nothing scrolls sideways |
+| below 1024 px   | tabs and modes become a dropdown menu, columns stack                  |
+
+The limit is `$bp-compact` in `_tokens.scss`. Everything that shrinks uses
+`fluid($min, $max)` from the same file; body text stays at 13 px. Check 1024 px
+with the WordPress menu open and folded, an RTL language, and a language with
+long words.
+
+### Rules that are easy to break
+
+-   **Step numbers.** `src/story/admin/app/nodeTree.ts` and
+    `src/blocks/story/view.js` number the nodes of a story by the same rules
+    (`1.2.1`, `★` for the start). Change both or neither, or authors see other
+    numbers than readers.
+-   **Aspect ratio is width ÷ height.** `mapCanvasHeight()` in
+    `map-geometry.ts` is the one place that turns it into a height for stories,
+    by the same rule as `includes/map/map-data.php`.
+-   **Stored negatively, shown positively.** `disableMapClick`, `hideWindow` and
+    `labelHidden` / `style_label_hidden` are inverted in the control only.
+-   **Map layers of a story are one setting** (`showAreas`, `showObjects`,
+    `showLabels`) with two controls: in Settings and in the canvas toolbar. It
+    also sets what readers see first.
+-   **One mode at a time.** Only the active mode is mounted. What has to survive
+    a change of mode lives in `MapEditorApp` or `StoryEditorApp`.
+-   **Shortcuts belong to the canvas.** They act only while
+    `areCanvasKeysActive()`, so arrow keys and Delete keep their meaning in
+    fields, menus and on buttons. A new shortcut also goes into the
+    `shortcuts.ts` of its editor, which feeds the dialog.
+-   **List parameters.** The status filter is `post_status`, because `status=trash`
+    selects the trash. The map filter is `story_map`, because `map_id` belongs to
+    the map editor.
+-   **Menu highlight.** The editors are hidden submenu pages. They are registered
+    after the tabs and taken out before the menu is printed, see
+    `clouansp_admin_register_editor_page()`.
+-   **Two kinds of blue.** `$color-accent` follows the user's admin color scheme
+    and is for the interface. `#2271b1` in `.ts`, `.tsx`, `.js` and `.php` files
+    is the default color of objects and other content, and has to stay fixed.
+-   **A child map has one region per MasterMap.** The table has a unique key on
+    the pair.
+-   **React 18.** WordPress brings its own React, whatever `node_modules` has. A
+    function component gets no `ref` there without `forwardRef`.
+
+---
+
+## What visitors may see
+
+A public map or story can point at things that are not public. Titles, texts,
+images and links of those must not get out through it.
+
+| Linked item                                                   | Shown to                                                                                     | Decided by                                                                   |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| the map itself, its child and parent maps, the map of a story | everyone if published; private: `read_private_posts`; otherwise `clouansp_manage_maps`       | `clouansp_map_suite_is_map_visible()`                                        |
+| post connected to an object, area or label                    | everyone if its status is public, otherwise whoever may read that post; never from the trash | `clouansp_map_suite_is_linked_post_visible()`, used by `…_resolve_infobox()` |
+| substory of a node                                            | everyone if published, otherwise whoever may read it                                         | `clouansp_story_suite_serialize_node()` with `$public = true`                |
+
+-   A post with a password shows its title and link, and nothing else until the
+    password is entered.
+-   `clouansp_map_suite_get_map_data()` checks connected posts, but not maps. Its
+    caller filters those, as both `render.php` files do.
+-   A story whose map is hidden keeps only the proportions and the background
+    color of that map, so its nodes stay in place. The story editor tells the
+    author, who can still see the map.
+-   Pass `'as_visitor' => true` to see infoboxes as a logged-out visitor does. The
+    map editor's Preview uses it, because its author can read more than readers.
+
+A new place that prints linked content needs one of these checks and a case in
+`test-visibility.php`.
+
+### Texts and HTML handed to the scripts
+
+Titles, labels and excerpts are plain text for the scripts, which escape them
+themselves. Stored, they can hold entities: sanitizing turns `I <3 maps` into
+`I &lt;3 maps`, and generated excerpts contain `&#8217;`. So they are decoded where
+they are read, for the pages and the editors alike:
+
+-   `clouansp_map_suite_editable_text()` for what can be typed in an editor. It
+    leaves a text alone that the next save would damage, like a literal
+    `&lt;b&gt;`.
+-   `clouansp_map_suite_plain_text()` for what is only shown.
+
+In `infobox_resolved`, `content` and `infoboxes` are HTML and are inserted as they
+are.
+
+The story block carries its data in an attribute. `esc_attr()` keeps entities it
+finds there and the browser decodes them, which would turn a harmless
+`&lt;script&gt;` in an infobox into a real tag. The data is therefore encoded with
+`JSON_HEX_AMP`. Keep that flag, also in any new block that does the same.
+
+---
+
+## Import and export
+
+The package is described at the top of `includes/transfer/export.php`, the steps
+of an import at the top of `import.php`. What to know before changing either:
+
+-   **Entries are matched by UUID** (`uid.php`): a match is updated, anything else
+    is created. A link to something that is not in the file may also be matched by
+    type and slug. If that fails too, the user can reconnect it, before the import
+    or later (`unresolved.php`).
+-   **Everything is written the way the editors write it:** posts through
+    `wp_insert_post()`, maps and stories through their REST endpoints, files
+    through `media_handle_sideload()`, which runs the SVG sanitizer. Do not add a
+    shortcut around these. A new column needs a parameter in its endpoint first.
+-   **Adding an optional field does not change `CLOUANSP_TRANSFER_FORMAT`.** An
+    import has to work without it. Raise the number only when older versions of
+    the plugin would misread a file, because they refuse a higher one.
+-   **Categories** carry their `ancestors` (topmost first), so missing parents are
+    created too. Categories the site already has are never changed.
+-   **Features that are switched off:** without their post types, imported wikis or
+    glossary terms stay hidden and lose their categories. The review screen says
+    so before the import (`clouansp_transfer_feature_warnings()`).
+-   **Settings are not exported.**
+
+`test-round-trip.php` exports the sample content, imports it and compares the
+two. A new field belongs in the sample content, so that the test notices when it
+gets lost on the way.
+
+---
+
+## Block deprecations
 
 Infobox, Infobox Group and Infobox Row are static blocks: their markup, class
 names included, is saved into post content. 0.2.0 prefixed those classes, so
@@ -221,12 +393,27 @@ range conflicts, so use `npm install --legacy-peer-deps <package>`.
 
 The codebase is not prettier-clean; `npm run format` would rewrite large
 amounts of unrelated code. Match the surrounding style instead, and check that
-lint errors you care about fall on lines you actually touched.
+lint errors you care about fall on lines you actually touched. To fix a single
+file, name it before the option: `npx wp-scripts lint-js <file> --fix`. The other
+way round, the file counts as the value of `--fix` and the whole project is
+rewritten.
 
 ### Tests
 
-The PHPUnit suite in `tests/` covers content UUIDs and the import / export
-tool. It runs in [wp-env](https://developer.wordpress.org/block-editor/reference-guides/packages/packages-env/)
+The PHPUnit suite is in `tests/`:
+
+| Files                                                                          | What they cover                                            |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `test-uid.php`                                                                 | content UUIDs                                              |
+| `test-export.php`, `test-import.php`, `test-resolver.php`, `test-security.php` | the import / export tool                                   |
+| `test-round-trip.php`                                                          | the sample content, exported and imported again            |
+| `test-visibility.php`                                                          | what maps and stories reveal to whom                       |
+| `test-texts.php`                                                               | texts with `<` and `&` on pages and in the editors         |
+| `test-wiki-settings.php`                                                       | saving the Wiki and Glossary tabs, also for the first time |
+| `test-admin-lists.php`                                                         | sorting and filters of the admin lists                     |
+| `test-story-map.php`, `test-map-preview.php`, `test-map-hierarchy.php`         | what the editors get from the server                       |
+
+The editors themselves have no automated tests. The suite runs in [wp-env](https://developer.wordpress.org/block-editor/reference-guides/packages/packages-env/)
 (Docker), against the WordPress test library wp-env provides:
 
 ```sh
@@ -235,9 +422,32 @@ npm run test:php                 # run the suite
 npm run env stop                 # stop the containers
 ```
 
+The tests use the database of wp-env's second site (<http://localhost:8889>) and
+reinstall it on every run. Content you made there is gone afterwards.
+
 `tests/`, `composer.json`, `phpunit.xml.dist`, `.wp-env.json` and `vendor/`
 are development files: `files[]` in package.json leaves them out of
 `plugin-zip`, so they never reach SVN.
+
+### Sample content
+
+`tests/class-sample-content.php` creates ten complete entries of every type:
+wiki articles, glossary terms, maps, stories, substories and icons, plus ten
+objects, areas, labels and regions and more than ten nodes, paths and lines.
+Every field is filled, every choice of a setting is used at least once, and the
+entries link to each other. The ninth entry of a type is private and the tenth
+is a draft.
+
+To load it into the wp-env site (<http://localhost:8888>), turn the glossary on
+under CNS → Glossary, then run:
+
+```sh
+npx wp-env run cli --env-cwd=wp-content/plugins/clouds-and-spaceships \
+  wp eval-file tests/class-sample-content.php --user=admin
+```
+
+It does nothing if the sample content is already there. For another site, export
+it under CNS → Import / Export and import the file there.
 
 ### wp.org compliance
 

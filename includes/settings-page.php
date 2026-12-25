@@ -1,6 +1,6 @@
 <?php
 /**
- * CNS settings page — the tabbed "Clouds And Spaceships" admin screen.
+ * CNS settings page — the tabbed "Clouds and Spaceships" admin screen.
  *
  * Providers add their tabs via the `clouansp_admin_tabs` filter:
  *
@@ -11,6 +11,7 @@
  *           'capability' => 'manage_options',
  *           'callback'   => 'my_suite_render_tab', // callable
  *           'priority'   => 40,               // lower = further left/up
+ *           'icon'       => 'dashicons-admin-generic', // optional Dashicon class
  *       ];
  *       return $tabs;
  *   } );
@@ -83,7 +84,7 @@ function clouansp_admin_register_menus(): void {
 
     // Top-level entry — dashicons-cloud, position 99 = bottom of sidebar.
     add_menu_page(
-        __( 'Clouds And Spaceships', 'clouds-and-spaceships' ),
+        __( 'Clouds and Spaceships', 'clouds-and-spaceships' ),
         __( 'CNS', 'clouds-and-spaceships' ),
         $default['capability'] ?? 'manage_options',
         'clouansp-settings',
@@ -96,7 +97,7 @@ function clouansp_admin_register_menus(): void {
     foreach ( $tabs as $slug => $tab ) {
         add_submenu_page(
             'clouansp-settings',
-            __( 'Clouds And Spaceships', 'clouds-and-spaceships' ),
+            __( 'Clouds and Spaceships', 'clouds-and-spaceships' ),
             esc_html( $tab['menu_title'] ),
             $tab['capability'] ?? 'manage_options',
             clouansp_admin_page_slug( $slug ),
@@ -107,6 +108,42 @@ function clouansp_admin_register_menus(): void {
     // Remove the auto-generated duplicate of the parent entry; the top-level
     // link then points at the first tab's submenu page.
     remove_submenu_page( 'clouansp-settings', 'clouansp-settings' );
+}
+
+/**
+ * Registers a full-screen editor under the CNS menu without showing it there.
+ *
+ * Core looks up the page title and the menu to highlight in the submenu, so the
+ * entry has to exist while a page loads. clouansp_admin_hide_editor_pages()
+ * takes it out before the menu is printed. Call this after the tabs are
+ * registered (priority 100): core links the CNS entry to the first submenu page
+ * a user can open, and that must stay a tab.
+ */
+function clouansp_admin_register_editor_page( string $slug, string $title, string $capability, callable $callback ): void {
+    add_submenu_page( 'clouansp-settings', $title, $title, $capability, $slug, $callback );
+}
+
+add_action( 'admin_enqueue_scripts', 'clouansp_admin_hide_editor_pages', 0 );
+
+function clouansp_admin_hide_editor_pages(): void {
+    global $_wp_real_parent_file;
+    // Core renames the menu to its first page, see above.
+    $parent = $_wp_real_parent_file['clouansp-settings'] ?? 'clouansp-settings';
+    remove_submenu_page( $parent, CLOUANSP_MAP_PAGE_EDITOR );
+    remove_submenu_page( $parent, CLOUANSP_STORY_PAGE_EDITOR );
+}
+
+add_filter( 'submenu_file', 'clouansp_admin_highlight_editor_tab' );
+
+/** Marks Maps or Stories as the current submenu entry while its editor is open. */
+function clouansp_admin_highlight_editor_tab( ?string $submenu_file ): ?string {
+    $tabs = [
+        CLOUANSP_MAP_PAGE_EDITOR   => CLOUANSP_MAP_PAGE_SETTINGS_MAPS,
+        CLOUANSP_STORY_PAGE_EDITOR => CLOUANSP_STORY_PAGE_SETTINGS,
+    ];
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- routing only; reads which admin page is being rendered.
+    $page = sanitize_key( wp_unslash( $_GET['page'] ?? '' ) );
+    return $tabs[ $page ] ?? $submenu_file;
 }
 
 // ── Page renderer ─────────────────────────────────────────────────────────────
@@ -120,23 +157,11 @@ function clouansp_admin_render_page(): void {
         wp_die( esc_html__( 'You do not have permission to access this page.', 'clouds-and-spaceships' ) );
     }
     ?>
-    <div class="wrap">
+    <div class="wrap clouansp-admin">
 
-      <h1><?php esc_html_e( 'Clouds And Spaceships', 'clouds-and-spaceships' ); ?></h1>
+      <?php clouansp_admin_render_header( $tabs, $active_tab ); ?>
 
-      <nav class="nav-tab-wrapper" aria-label="<?php esc_attr_e( 'CNS settings sections', 'clouds-and-spaceships' ); ?>">
-        <?php foreach ( $tabs as $slug => $tab ) :
-            if ( ! current_user_can( $tab['capability'] ?? 'manage_options' ) ) continue;
-            $url          = admin_url( 'admin.php?page=' . clouansp_admin_page_slug( $slug ) );
-            $active_class = $slug === $active_tab ? ' nav-tab-active' : '';
-        ?>
-          <a href="<?php echo esc_url( $url ); ?>" class="nav-tab<?php echo esc_attr( $active_class ); ?>">
-            <?php echo esc_html( $tab['title'] ); ?>
-          </a>
-        <?php endforeach; ?>
-      </nav>
-
-      <div class="clouansp-admin-tab-content">
+      <div class="clouansp-admin__content">
         <?php
         if ( is_callable( $active['callback'] ?? null ) ) {
             call_user_func( $active['callback'] );
@@ -148,6 +173,65 @@ function clouansp_admin_render_page(): void {
 
     </div>
     <?php
+}
+
+/**
+ * The band above every tab: brand and tab navigation.
+ *
+ * The brand is not a heading, because each tab prints its own <h1>. The
+ * navigation is printed twice from one loop, as a tab strip and as a dropdown
+ * menu for narrow screens. The stylesheet hides one of them with display:none,
+ * so assistive technology and the Tab key only ever meet the other.
+ */
+function clouansp_admin_render_header( array $tabs, string $active_tab ): void {
+    $links = [];
+    foreach ( $tabs as $slug => $tab ) {
+        if ( ! current_user_can( $tab['capability'] ?? 'manage_options' ) ) {
+            continue;
+        }
+        $links[] = [
+            'url'     => admin_url( 'admin.php?page=' . clouansp_admin_page_slug( $slug ) ),
+            'title'   => $tab['title'],
+            'icon'    => $tab['icon'] ?? '',
+            'current' => $slug === $active_tab,
+        ];
+    }
+    ?>
+      <div class="clouansp-admin-header">
+        <span class="clouansp-admin-header__brand">
+          <span class="clouansp-admin-header__mark dashicons dashicons-cloud" aria-hidden="true"></span>
+          <?php esc_html_e( 'Clouds and Spaceships', 'clouds-and-spaceships' ); ?>
+        </span>
+        <nav class="clouansp-admin-header__nav" aria-label="<?php esc_attr_e( 'CNS settings sections', 'clouds-and-spaceships' ); ?>">
+          <details class="clouansp-menu clouansp-admin-header__menu">
+            <summary>
+              <?php echo esc_html( $tabs[ $active_tab ]['title'] ?? '' ); ?>
+              <span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>
+            </summary>
+            <div class="clouansp-menu__panel">
+              <?php clouansp_admin_render_nav_links( $links, 'clouansp-menu__item' ); ?>
+            </div>
+          </details>
+          <div class="clouansp-admin-header__tabs">
+            <?php clouansp_admin_render_nav_links( $links, 'clouansp-admin-header__tab' ); ?>
+          </div>
+        </nav>
+      </div>
+    <?php
+}
+
+/** Prints one set of tab links. A tab without an icon renders its label only. */
+function clouansp_admin_render_nav_links( array $links, string $class_name ): void {
+    foreach ( $links as $link ) :
+        ?>
+            <a href="<?php echo esc_url( $link['url'] ); ?>" class="<?php echo esc_attr( $class_name ); ?>"<?php echo $link['current'] ? ' aria-current="page"' : ''; ?>>
+              <?php if ( $link['icon'] ) : ?>
+                <span class="dashicons <?php echo esc_attr( $link['icon'] ); ?>" aria-hidden="true"></span>
+              <?php endif; ?>
+              <?php echo esc_html( $link['title'] ); ?>
+            </a>
+        <?php
+    endforeach;
 }
 
 // ── Shared assets ─────────────────────────────────────────────────────────────
@@ -176,10 +260,11 @@ function clouansp_admin_enqueue_shared_assets( string $hook ): void {
         [],
         $asset['version']
     );
+    wp_style_add_data( 'clouansp-admin-settings', 'rtl', 'replace' );
     wp_enqueue_script(
         'clouansp-admin-settings',
         CLOUANSP_URL . 'build/admin-settings/index.js',
-        // jQuery for the inline helpers below, which ride on this handle.
+        // jQuery for the media picker below, which rides on this handle.
         array_merge( [ 'jquery' ], $asset['dependencies'] ),
         $asset['version'],
         true
@@ -187,32 +272,6 @@ function clouansp_admin_enqueue_shared_assets( string $hook ): void {
 
     wp_enqueue_media();
     wp_add_inline_script( 'clouansp-admin-settings', clouansp_admin_media_picker_js() );
-    wp_add_inline_script( 'clouansp-admin-settings', clouansp_admin_field_clear_js() );
-}
-
-/**
- * "Use default" checkboxes next to a setting whose default is "no value": the
- * theme colour for a colour input, full width for the wiki content width.
- *
- * Colour inputs cannot hold an empty value, so clearing a field means disabling
- * it so the browser leaves it out of the submitted form — the sanitizer then
- * stores an empty string and the default applies. Markup:
- *
- *   <input type="checkbox" class="clouansp-field-clear" data-field="the-input-id">
- */
-function clouansp_admin_field_clear_js(): string {
-    return <<<'JS'
-(function ($) {
-    $(function () {
-        $('.clouansp-field-clear').on('change', function () {
-            var input = $('#' + $(this).data('field'));
-            if (! input.length) return;
-            input.prop('disabled', this.checked);
-            if (this.checked) input.val('');
-        });
-    });
-})(jQuery);
-JS;
 }
 
 /**
@@ -229,6 +288,14 @@ function clouansp_admin_media_picker_js(): string {
 
     return sprintf( <<<'JS'
 (function ($, l10n) {
+    // A value set by script fires no event, and jQuery's trigger() only reaches
+    // jQuery listeners. The unsaved-changes bar listens for the native event.
+    function setValue(inputId, value) {
+        var input = document.getElementById(inputId);
+        input.value = value;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     $(function () {
         $('.clouansp-media-btn').on('click', function (e) {
             e.preventDefault();
@@ -244,7 +311,7 @@ function clouansp_admin_media_picker_js(): string {
             });
             frame.on('select', function () {
                 var att = frame.state().get('selection').first().toJSON();
-                $('#' + inputId).val(att.id);
+                setValue(inputId, att.id);
                 $('#' + imgId).attr('src', att.url).show();
                 $('#' + removeId).show();
                 btn.text(btn.data('change-label') || l10n.change);
@@ -258,7 +325,7 @@ function clouansp_admin_media_picker_js(): string {
             var inputId  = btn.data('input');
             var imgId    = btn.data('preview');
             var pickerId = btn.data('picker');
-            $('#' + inputId).val('');
+            setValue(inputId, '');
             $('#' + imgId).attr('src', '').hide();
             btn.hide();
             $('#' + pickerId).text($('#' + pickerId).data('select-label') || l10n.select);

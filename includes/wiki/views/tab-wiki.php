@@ -13,7 +13,7 @@ $clouansp_wiki_enabled      = (bool) clouansp_get_wiki_setting( 'wiki_enabled', 
 $clouansp_wiki_show_menu    = (bool) clouansp_get_wiki_setting( 'wiki_show_menu', true );
 $clouansp_wiki_delete_on_uninstall = (bool) clouansp_get_wiki_setting( 'wiki_delete_on_uninstall', false );
 $clouansp_infobox_width     = clouansp_get_wiki_setting( 'infobox_width', '' );
-$content_width     = clouansp_get_wiki_setting( 'content_width', '' );
+$clouansp_content_width     = clouansp_get_wiki_setting( 'content_width', '' );
 
 $clouansp_archive_slug  = clouansp_get_wiki_setting( 'archive_slug',  'wiki' );
 $clouansp_archive_url   = $clouansp_wiki_enabled ? get_post_type_archive_link( 'clouansp_wiki' ) : false;
@@ -24,14 +24,53 @@ $clouansp_grid_mobile   = (int) clouansp_get_wiki_setting( 'grid_columns_mobile'
 $clouansp_grid_col_gap  = (int) clouansp_get_wiki_setting( 'grid_column_gap', 16 );
 $clouansp_grid_row_gap  = (int) clouansp_get_wiki_setting( 'grid_row_gap',    16 );
 
-$clouansp_infobox_bg       = clouansp_get_wiki_setting( 'infobox_bg_color',       '' );
-$clouansp_infobox_contrast = clouansp_get_wiki_setting( 'infobox_contrast_color', '' );
-$clouansp_infobox_accent   = clouansp_get_wiki_setting( 'infobox_accent_color',   '' );
-$clouansp_infobox_text     = clouansp_get_wiki_setting( 'infobox_text_color',     '' );
-$clouansp_infobox_title    = clouansp_get_wiki_setting( 'infobox_title_color',    '' );
+// Infobox color rows: element ID, setting key, the custom property it sets on
+// the infobox, label, help text, and the color the picker shows while the
+// default applies.
+$clouansp_infobox_colors = [
+    [
+        'id'       => 'clouansp_infobox_bg',
+        'key'      => 'infobox_bg_color',
+        'preview'  => '--clouansp-wiki-infobox-bg',
+        'label'    => __( 'Background', 'clouds-and-spaceships' ),
+        'help'     => __( 'Infobox wrapper. Defaults to #ffffff.', 'clouds-and-spaceships' ),
+        'fallback' => '#ffffff',
+    ],
+    [
+        'id'       => 'clouansp_infobox_text',
+        'key'      => 'infobox_text_color',
+        'preview'  => '--clouansp-wiki-infobox-text',
+        'label'    => __( 'Text', 'clouds-and-spaceships' ),
+        'help'     => __( 'Infoboxes and groups. Defaults to the theme text color.', 'clouds-and-spaceships' ),
+        'fallback' => '#000000',
+    ],
+    [
+        'id'       => 'clouansp_infobox_title',
+        'key'      => 'infobox_title_color',
+        'preview'  => '--clouansp-wiki-infobox-title-text',
+        'label'    => __( 'Title text', 'clouds-and-spaceships' ),
+        'help'     => __( 'Title bars. Defaults to the infobox text color.', 'clouds-and-spaceships' ),
+        'fallback' => '#000000',
+    ],
+    [
+        'id'       => 'clouansp_infobox_contrast',
+        'key'      => 'infobox_contrast_color',
+        'preview'  => '--clouansp-wiki-infobox-title-bg',
+        'label'    => __( 'Title background', 'clouds-and-spaceships' ),
+        'help'     => __( 'Title bars. Defaults to #e0e0e0.', 'clouds-and-spaceships' ),
+        'fallback' => '#e0e0e0',
+    ],
+    [
+        'id'       => 'clouansp_infobox_accent',
+        'key'      => 'infobox_accent_color',
+        'preview'  => '--clouansp-wiki-infobox-accent',
+        'label'    => __( 'Group background', 'clouds-and-spaceships' ),
+        'help'     => __( 'Inner groups. Defaults to #f2f2f2.', 'clouds-and-spaceships' ),
+        'fallback' => '#f2f2f2',
+    ],
+];
 
-$clouansp_placeholder_id  = absint( clouansp_get_wiki_setting( 'placeholder_thumb_id', 0 ) );
-$clouansp_placeholder_url = $clouansp_placeholder_id ? wp_get_attachment_image_url( $clouansp_placeholder_id, 'medium' ) : '';
+$clouansp_placeholder_id = absint( clouansp_get_wiki_setting( 'placeholder_thumb_id', 0 ) );
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
 // Only meaningful while the post type is registered.
@@ -65,400 +104,324 @@ if ( $clouansp_wiki_enabled ) {
 <div class="clouansp-settings-page">
 
 	<div class="clouansp-settings-page__header">
-		<h1><?php esc_html_e( 'Wiki', 'clouds-and-spaceships' ); ?></h1>
+		<div>
+			<h1><?php esc_html_e( 'Wiki', 'clouds-and-spaceships' ); ?></h1>
+			<p class="clouansp-settings-page__intro">
+				<?php esc_html_e( 'A hierarchical post type for wiki-like articles with infoboxes.', 'clouds-and-spaceships' ); ?>
+			</p>
+		</div>
 		<?php if ( $clouansp_wiki_enabled ) : ?>
 			<div class="clouansp-settings-page__actions">
-				<?php if ( $clouansp_archive_url ) : ?>
-					<a href="<?php echo esc_url( $clouansp_archive_url ); ?>" target="_blank" rel="noopener" class="button">
-						<?php esc_html_e( 'View archive ↗', 'clouds-and-spaceships' ); ?>
-					</a>
-				<?php endif; ?>
-				<a href="<?php echo esc_url( admin_url( 'edit.php?post_type=clouansp_wiki' ) ); ?>" class="button">
-					<?php esc_html_e( 'All wikis', 'clouds-and-spaceships' ); ?>
-				</a>
-				<a href="<?php echo esc_url( admin_url( 'post-new.php?post_type=clouansp_wiki' ) ); ?>" class="button button-primary">
-					<?php esc_html_e( '+ New Wiki', 'clouds-and-spaceships' ); ?>
-				</a>
+				<?php
+				if ( $clouansp_archive_url ) {
+					clouansp_admin_render_button( $clouansp_archive_url, __( 'View archive', 'clouds-and-spaceships' ), [
+						'icon'     => 'dashicons-external',
+						'class'    => 'clouansp-button--quiet',
+						'external' => true,
+					] );
+				}
+				clouansp_admin_render_button( admin_url( 'edit.php?post_type=clouansp_wiki' ), __( 'All wikis', 'clouds-and-spaceships' ) );
+				clouansp_admin_render_button( admin_url( 'post-new.php?post_type=clouansp_wiki' ), __( 'New wiki', 'clouds-and-spaceships' ), [
+					'icon'  => 'dashicons-plus-alt2',
+					'class' => 'button-primary',
+				] );
+				?>
 			</div>
 		<?php endif; ?>
 	</div>
-
-	<p class="clouansp-settings-page__intro">
-		<?php esc_html_e( 'A hierarchical custom post type to create wiki like post with default info boxes.', 'clouds-and-spaceships' ); ?>
-	</p>
+	<hr class="wp-header-end">
+	<?php
+	// Core prints these by itself only below its own Settings menu.
+	settings_errors();
+	?>
 
 	<?php if ( $clouansp_wiki_enabled ) : ?>
-	<ul class="clouansp-settings-stats">
-		<li>
-			<span class="clouansp-settings-stats__value"><?php echo esc_html( $clouansp_published ); ?></span>
-			<span class="clouansp-settings-stats__label"><?php esc_html_e( 'Published wikis', 'clouds-and-spaceships' ); ?></span>
-		</li>
-		<li>
-			<span class="clouansp-settings-stats__value"><?php echo esc_html( $clouansp_draft ); ?></span>
-			<span class="clouansp-settings-stats__label"><?php esc_html_e( 'Drafts', 'clouds-and-spaceships' ); ?></span>
-		</li>
-		<li>
-			<span class="clouansp-settings-stats__value"><?php echo esc_html( $clouansp_term_counts['category'] ); ?></span>
-			<span class="clouansp-settings-stats__label"><?php esc_html_e( 'Categories in use', 'clouds-and-spaceships' ); ?></span>
-		</li>
-		<li>
-			<span class="clouansp-settings-stats__value"><?php echo esc_html( $clouansp_term_counts['post_tag'] ); ?></span>
-			<span class="clouansp-settings-stats__label"><?php esc_html_e( 'Tags in use', 'clouds-and-spaceships' ); ?></span>
-		</li>
-	</ul>
+		<ul class="clouansp-stats">
+			<?php
+			clouansp_admin_render_stat( $clouansp_published, __( 'Published wikis', 'clouds-and-spaceships' ), 'dashicons-media-text', 'green' );
+			clouansp_admin_render_stat( $clouansp_draft, __( 'Drafts', 'clouds-and-spaceships' ), 'dashicons-edit', 'blue' );
+			clouansp_admin_render_stat( $clouansp_term_counts['category'], __( 'Categories in use', 'clouds-and-spaceships' ), 'dashicons-category', 'rose' );
+			clouansp_admin_render_stat( $clouansp_term_counts['post_tag'], __( 'Tags in use', 'clouds-and-spaceships' ), 'dashicons-tag', 'orange' );
+			?>
+		</ul>
 	<?php endif; ?>
 
-	<form method="post" action="options.php">
+	<form method="post" action="options.php" class="clouansp-settings-form" autocomplete="off">
 		<?php settings_fields( 'clouansp_wiki_settings_group' ); ?>
 		<input type="hidden" name="clouansp_wiki_settings[_section]" value="wiki" />
 
-		<!-- ── Post type ────────────────────────────────────────────── -->
-		<div class="clouansp-settings-card">
-			<h2><?php esc_html_e( 'Wiki', 'clouds-and-spaceships' ); ?></h2>
-			<p class="description">
-				<?php esc_html_e( 'Registers the wiki post type, its archive, and the wiki page templates. On by default.', 'clouds-and-spaceships' ); ?>
-			</p>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Wiki', 'clouds-and-spaceships' ); ?></th>
-					<td>
-						<label>
-							<input
-								type="checkbox"
-								id="clouansp_wiki_enabled"
-								name="clouansp_wiki_settings[wiki_enabled]"
-								value="1"
-								<?php checked( $clouansp_wiki_enabled ); ?>
-							/>
-							<?php esc_html_e( 'Enable wiki post type, archive, and page templates', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description">
-							<?php esc_html_e( 'On by default. Deactivate to not use the wiki post type entirely and use your own template. Disabling will not change existing wiki posts in database.', 'clouds-and-spaceships' ); ?>
-						</p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Admin menu visibility', 'clouds-and-spaceships' ); ?></th>
-					<td>
-						<label>
-							<input
-								type="checkbox"
-								name="clouansp_wiki_settings[wiki_show_menu]"
-								value="1"
-								<?php checked( $clouansp_wiki_show_menu ); ?>
-							/>
-							<?php esc_html_e( 'Show Wiki admin sidebar', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description">
-							<?php esc_html_e( 'Adds Wiki to the Wordpress Admin Sidebar.', 'clouds-and-spaceships' ); ?>
-						</p>
-					</td>
-				</tr>
-			</table>
-		</div>
-		<!-- ── Archive ──────────────────────────────────────────────── -->
-		<div class="clouansp-settings-card">
-			<h2><?php esc_html_e( 'Archive', 'clouds-and-spaceships' ); ?></h2>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row">
-						<label for="clouansp_wiki_slug"><?php esc_html_e( 'URL slug', 'clouds-and-spaceships' ); ?></label>
-						<?php if ( $clouansp_archive_url ) : ?>
-							<a href="<?php echo esc_url( $clouansp_archive_url ); ?>" target="_blank" rel="noopener" class="clouansp-settings-link">
-								<?php esc_html_e( 'View archive ↗', 'clouds-and-spaceships' ); ?>
-							</a>
-						<?php endif; ?>
-					</th>
-					<td>
-						<input
-							type="text"
-							id="clouansp_wiki_slug"
-							name="clouansp_wiki_settings[archive_slug]"
-							value="<?php echo esc_attr( $clouansp_archive_slug ); ?>"
-							class="regular-text"
-							pattern="[a-z0-9\-]+"
-							placeholder="wiki"
-						/>
-						<p class="description">
-							<?php esc_html_e( 'Lowercase letters, numbers, and hyphens only. Changes wiki archive URL and all single wiki URLs.', 'clouds-and-spaceships' ); ?>
-						</p>
-						<p class="clouansp-text-danger">
-							<?php esc_html_e( 'CAUTION! On change existing links will break.', 'clouds-and-spaceships' ); ?>
-						</p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row">
-						<label><?php esc_html_e( 'Placeholder thumbnail', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input
-							type="hidden"
-							id="clouansp_wiki_placeholder_id"
-							name="clouansp_wiki_settings[placeholder_thumb_id]"
-							value="<?php echo esc_attr( $clouansp_placeholder_id ?: '' ); ?>"
-						/>
-						<img
-							id="clouansp_wiki_placeholder_preview"
-							src="<?php echo $clouansp_placeholder_url ? esc_url( $clouansp_placeholder_url ) : ''; ?>"
-							style="max-height:80px;display:<?php echo $clouansp_placeholder_url ? 'block' : 'none'; ?>;margin-bottom:8px;"
-							alt=""
-						/>
-						<button
-							type="button"
-							id="clouansp_wiki_placeholder_btn"
-							class="button clouansp-media-btn"
-							data-input="clouansp_wiki_placeholder_id"
-							data-preview="clouansp_wiki_placeholder_preview"
-							data-remove="clouansp_wiki_placeholder_remove"
-							data-title="<?php esc_attr_e( 'Select placeholder thumbnail', 'clouds-and-spaceships' ); ?>"
-							data-select-label="<?php esc_attr_e( 'Select image', 'clouds-and-spaceships' ); ?>"
-							data-change-label="<?php esc_attr_e( 'Change image', 'clouds-and-spaceships' ); ?>"
-						><?php echo $clouansp_placeholder_id ? esc_html__( 'Change image', 'clouds-and-spaceships' ) : esc_html__( 'Select image', 'clouds-and-spaceships' ); ?></button>
-						<button
-							type="button"
-							id="clouansp_wiki_placeholder_remove"
-							class="button clouansp-media-remove-btn"
-							data-input="clouansp_wiki_placeholder_id"
-							data-preview="clouansp_wiki_placeholder_preview"
-							data-picker="clouansp_wiki_placeholder_btn"
-							style="display:<?php echo $clouansp_placeholder_id ? 'inline-block' : 'none'; ?>;"
-						><?php esc_html_e( 'Remove', 'clouds-and-spaceships' ); ?></button>
-						<p class="description">
-							<?php esc_html_e( 'Placeholder for wiki card images. Leave empty to show no image as placeholder.', 'clouds-and-spaceships' ); ?>
-						</p>
-					</td>
-				</tr>
-			</table>
-		</div>
-		<!-- ── Template ─────────────────────────────────────────────── -->
-		<div class="clouansp-settings-card">
-			<h2><?php esc_html_e( 'Wiki Post Layout', 'clouds-and-spaceships' ); ?></h2>
-			<p class="description">
-				<?php esc_html_e( 'Default widths for the wiki layout.', 'clouds-and-spaceships' ); ?>
-			</p>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row">
-						<label for="clouansp_wiki_infobox_width"><?php esc_html_e( 'Infobox default width', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input
-							type="number"
-							id="clouansp_wiki_infobox_width"
-							name="clouansp_wiki_settings[infobox_width]"
-							value="<?php echo esc_attr( $clouansp_infobox_width ); ?>"
-							min="200" max="1280" step="1"
-							class="small-text"
-							placeholder="360"
-						/>
-						<span><?php esc_html_e( 'px', 'clouds-and-spaceships' ); ?></span>
-						<p class="description">
-							<?php esc_html_e( 'Global default maximum width of the infobox. Min. 200 px. Defaults to 360 px. The post content takes the remaining width. Each Infobox block can override this width individually.', 'clouds-and-spaceships' ); ?>
-						</p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row">
-						<label for="clouansp_wiki_content_width"><?php esc_html_e( 'Content width', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input
-							type="number"
-							id="clouansp_wiki_content_width"
-							name="clouansp_wiki_settings[content_width]"
-							value="<?php echo esc_attr( $content_width ); ?>"
-							min="640" max="3200" step="1"
-							class="small-text"
-							placeholder="<?php esc_attr_e( 'full', 'clouds-and-spaceships' ); ?>"
-							<?php disabled( '', $content_width ); ?>
-						/>
-						<span><?php esc_html_e( 'px', 'clouds-and-spaceships' ); ?></span>
-						<label style="margin-left:8px;">
-							<input type="checkbox" class="clouansp-field-clear" data-field="clouansp_wiki_content_width"
-								<?php checked( '', $content_width ); ?> />
-							<?php esc_html_e( 'Use full width', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description">
-							<?php esc_html_e( 'Maximum width of the wiki post layout, infobox included. Min. 640 px. Check "Use full width" to take up all available space.', 'clouds-and-spaceships' ); ?>
-						</p>
-					</td>
-				</tr>
-			</table>
+		<div class="clouansp-columns clouansp-columns--with-end">
+			<div class="clouansp-columns__main">
+
+				<!-- ── Post type ────────────────────────────────────── -->
+				<div class="clouansp-settings-card">
+					<h2><?php esc_html_e( 'Post type', 'clouds-and-spaceships' ); ?></h2>
+					<p class="description">
+						<?php esc_html_e( 'Registers the wiki post type, its archive and the page templates.', 'clouds-and-spaceships' ); ?>
+					</p>
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Wiki', 'clouds-and-spaceships' ); ?></th>
+							<td>
+								<?php
+								clouansp_admin_render_checkbox( [
+									'id'      => 'clouansp_wiki_enabled',
+									'name'    => 'clouansp_wiki_settings[wiki_enabled]',
+									'checked' => $clouansp_wiki_enabled,
+									'label'   => __( 'Enable wiki', 'clouds-and-spaceships' ),
+									'help'    => __( 'On by default. Turn off to use your own template. Existing wiki posts stay in the database.', 'clouds-and-spaceships' ),
+								] );
+								?>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Admin menu', 'clouds-and-spaceships' ); ?></th>
+							<td>
+								<?php
+								clouansp_admin_render_checkbox( [
+									'id'      => 'clouansp_wiki_show_menu',
+									'name'    => 'clouansp_wiki_settings[wiki_show_menu]',
+									'checked' => $clouansp_wiki_show_menu,
+									'label'   => __( 'Show Wikis in the WordPress sidebar', 'clouds-and-spaceships' ),
+								] );
+								?>
+							</td>
+						</tr>
+					</table>
+				</div>
+
+				<!-- ── Archive ──────────────────────────────────────── -->
+				<div class="clouansp-settings-card">
+					<h2><?php esc_html_e( 'Archive', 'clouds-and-spaceships' ); ?></h2>
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row">
+								<label for="clouansp_wiki_slug"><?php esc_html_e( 'URL slug', 'clouds-and-spaceships' ); ?></label>
+								<p class="description"><?php esc_html_e( 'Archive and article URLs', 'clouds-and-spaceships' ); ?></p>
+							</th>
+							<td>
+								<input
+									type="text"
+									id="clouansp_wiki_slug"
+									name="clouansp_wiki_settings[archive_slug]"
+									value="<?php echo esc_attr( $clouansp_archive_slug ); ?>"
+									class="large-text"
+									pattern="[a-z0-9\-]+"
+									placeholder="wiki"
+								/>
+								<p class="description">
+									<?php esc_html_e( 'Lowercase letters, numbers and hyphens only.', 'clouds-and-spaceships' ); ?>
+								</p>
+								<?php clouansp_admin_render_warning( __( 'Changing the slug breaks existing links to wiki articles.', 'clouds-and-spaceships' ) ); ?>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<?php esc_html_e( 'Placeholder image', 'clouds-and-spaceships' ); ?>
+								<p class="description"><?php esc_html_e( 'Used on cards without a featured image. Leave empty to show none.', 'clouds-and-spaceships' ); ?></p>
+							</th>
+							<td>
+								<?php
+								clouansp_admin_render_media_field( [
+									'id'            => 'clouansp_wiki_placeholder',
+									'name'          => 'clouansp_wiki_settings[placeholder_thumb_id]',
+									'attachment_id' => $clouansp_placeholder_id,
+									'title'         => __( 'Select placeholder image', 'clouds-and-spaceships' ),
+								] );
+								?>
+							</td>
+						</tr>
+					</table>
+				</div>
+
+				<!-- ── Template ─────────────────────────────────────── -->
+				<div class="clouansp-settings-card">
+					<h2><?php esc_html_e( 'Article layout', 'clouds-and-spaceships' ); ?></h2>
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row">
+								<label for="clouansp_wiki_infobox_width"><?php esc_html_e( 'Infobox width', 'clouds-and-spaceships' ); ?></label>
+								<p class="description"><?php esc_html_e( 'Default 360 px, minimum 200 px', 'clouds-and-spaceships' ); ?></p>
+							</th>
+							<td>
+								<input
+									type="number"
+									id="clouansp_wiki_infobox_width"
+									name="clouansp_wiki_settings[infobox_width]"
+									value="<?php echo esc_attr( $clouansp_infobox_width ); ?>"
+									min="200" max="1280" step="1"
+									class="small-text"
+									placeholder="360"
+								/>
+								<span><?php esc_html_e( 'px', 'clouds-and-spaceships' ); ?></span>
+								<p class="description">
+									<?php esc_html_e( 'The article text takes the remaining width. Each Infobox block can override this.', 'clouds-and-spaceships' ); ?>
+								</p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row">
+								<label for="clouansp_wiki_content_width"><?php esc_html_e( 'Content width', 'clouds-and-spaceships' ); ?></label>
+								<p class="description"><?php esc_html_e( 'Infobox included, minimum 640 px', 'clouds-and-spaceships' ); ?></p>
+							</th>
+							<td>
+								<input
+									type="number"
+									id="clouansp_wiki_content_width"
+									name="clouansp_wiki_settings[content_width]"
+									value="<?php echo esc_attr( $clouansp_content_width ); ?>"
+									min="640" max="3200" step="1"
+									class="small-text"
+									placeholder="<?php esc_attr_e( 'full', 'clouds-and-spaceships' ); ?>"
+									<?php disabled( '', $clouansp_content_width ); ?>
+								/>
+								<span><?php esc_html_e( 'px', 'clouds-and-spaceships' ); ?></span>
+								<p>
+									<label>
+										<input
+											type="checkbox"
+											class="clouansp-field-clear"
+											data-field="clouansp_wiki_content_width"
+											<?php checked( '', $clouansp_content_width ); ?>
+										/>
+										<?php esc_html_e( 'Use full width', 'clouds-and-spaceships' ); ?>
+									</label>
+								</p>
+							</td>
+						</tr>
+					</table>
+				</div>
+
+				<!-- ── Wiki Contents Grid block defaults ────────────── -->
+				<div class="clouansp-settings-card">
+					<h2><?php esc_html_e( 'Wiki contents grid', 'clouds-and-spaceships' ); ?></h2>
+					<p class="description">
+						<?php esc_html_e( 'Defaults for the Wiki Contents block.', 'clouds-and-spaceships' ); ?>
+					</p>
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Columns', 'clouds-and-spaceships' ); ?></th>
+							<td>
+								<fieldset class="clouansp-field-row">
+									<legend class="screen-reader-text"><?php esc_html_e( 'Columns', 'clouds-and-spaceships' ); ?></legend>
+									<label>
+										<span><?php esc_html_e( 'Desktop', 'clouds-and-spaceships' ); ?></span>
+										<input type="number" name="clouansp_wiki_settings[grid_columns_desktop]"
+											value="<?php echo esc_attr( $clouansp_grid_desktop ); ?>" min="1" max="6" step="1" class="small-text" />
+									</label>
+									<label>
+										<span><?php esc_html_e( 'Tablet', 'clouds-and-spaceships' ); ?></span>
+										<input type="number" name="clouansp_wiki_settings[grid_columns_tablet]"
+											value="<?php echo esc_attr( $clouansp_grid_tablet ); ?>" min="1" max="4" step="1" class="small-text" />
+									</label>
+									<label>
+										<span><?php esc_html_e( 'Mobile', 'clouds-and-spaceships' ); ?></span>
+										<input type="number" name="clouansp_wiki_settings[grid_columns_mobile]"
+											value="<?php echo esc_attr( $clouansp_grid_mobile ); ?>" min="1" max="2" step="1" class="small-text" />
+									</label>
+								</fieldset>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Gap (px)', 'clouds-and-spaceships' ); ?></th>
+							<td>
+								<fieldset class="clouansp-field-row">
+									<legend class="screen-reader-text"><?php esc_html_e( 'Gap (px)', 'clouds-and-spaceships' ); ?></legend>
+									<label>
+										<span><?php esc_html_e( 'Column', 'clouds-and-spaceships' ); ?></span>
+										<input type="number" name="clouansp_wiki_settings[grid_column_gap]"
+											value="<?php echo esc_attr( $clouansp_grid_col_gap ); ?>" min="0" max="64" step="1" class="small-text" />
+									</label>
+									<label>
+										<span><?php esc_html_e( 'Row', 'clouds-and-spaceships' ); ?></span>
+										<input type="number" name="clouansp_wiki_settings[grid_row_gap]"
+											value="<?php echo esc_attr( $clouansp_grid_row_gap ); ?>" min="0" max="64" step="1" class="small-text" />
+									</label>
+								</fieldset>
+							</td>
+						</tr>
+					</table>
+				</div>
+			</div>
+
+			<!-- ── Infobox colors ───────────────────────────────────── -->
+			<div class="clouansp-columns__side">
+				<div class="clouansp-settings-card">
+					<h2><?php esc_html_e( 'Infobox colors', 'clouds-and-spaceships' ); ?></h2>
+					<p class="description">
+						<?php esc_html_e( 'Defaults for all infoboxes. Single blocks can override them.', 'clouds-and-spaceships' ); ?>
+					</p>
+					<?php
+					$clouansp_preview = [];
+					foreach ( $clouansp_infobox_colors as $clouansp_color ) {
+						$clouansp_preview[ $clouansp_color['preview'] ] = (string) clouansp_get_wiki_setting( $clouansp_color['key'], '' );
+					}
+					?>
+					<div aria-hidden="true">
+						<p class="clouansp-preview-label"><?php esc_html_e( 'Preview', 'clouds-and-spaceships' ); ?></p>
+						<div class="clouansp-preview clouansp-preview--infobox" style="<?php echo esc_attr( clouansp_admin_preview_style( $clouansp_preview ) ); ?>">
+							<p class="clouansp-preview__title"><?php esc_html_e( 'Infobox title', 'clouds-and-spaceships' ); ?></p>
+							<p class="clouansp-preview__row">
+								<strong><?php esc_html_e( 'Label', 'clouds-and-spaceships' ); ?></strong>
+								<span><?php esc_html_e( 'Value', 'clouds-and-spaceships' ); ?></span>
+							</p>
+							<div class="clouansp-preview__group">
+								<p class="clouansp-preview__title"><?php esc_html_e( 'Group title', 'clouds-and-spaceships' ); ?></p>
+								<p class="clouansp-preview__row">
+									<strong><?php esc_html_e( 'Label', 'clouds-and-spaceships' ); ?></strong>
+									<span><?php esc_html_e( 'Value', 'clouds-and-spaceships' ); ?></span>
+								</p>
+							</div>
+						</div>
+					</div>
+					<table class="form-table clouansp-color-table" role="presentation">
+						<?php foreach ( $clouansp_infobox_colors as $clouansp_color ) : ?>
+							<tr>
+								<th scope="row">
+									<label for="<?php echo esc_attr( $clouansp_color['id'] ); ?>"><?php echo esc_html( $clouansp_color['label'] ); ?></label>
+									<p class="description"><?php echo esc_html( $clouansp_color['help'] ); ?></p>
+								</th>
+								<td>
+									<?php
+									clouansp_admin_render_color_field( [
+										'id'            => $clouansp_color['id'],
+										'name'          => 'clouansp_wiki_settings[' . $clouansp_color['key'] . ']',
+										'value'         => (string) clouansp_get_wiki_setting( $clouansp_color['key'], '' ),
+										'fallback'      => $clouansp_color['fallback'],
+										'default_label' => __( 'Use default', 'clouds-and-spaceships' ),
+										'preview'       => $clouansp_color['preview'],
+									] );
+									?>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</table>
+					<button type="button" class="button clouansp-button--quiet clouansp-reset-colors" hidden>
+						<span class="dashicons dashicons-undo" aria-hidden="true"></span>
+						<?php esc_html_e( 'Reset all to theme defaults', 'clouds-and-spaceships' ); ?>
+					</button>
+				</div>
+			</div>
+
+			<!-- ── Danger zone ──────────────────────────────────────── -->
+			<div class="clouansp-columns__end">
+				<div class="clouansp-danger-zone">
+					<h2><?php esc_html_e( 'Danger zone', 'clouds-and-spaceships' ); ?></h2>
+					<?php
+					clouansp_admin_render_checkbox( [
+						'id'      => 'clouansp_wiki_delete_on_uninstall',
+						'name'    => 'clouansp_wiki_settings[wiki_delete_on_uninstall]',
+						'checked' => $clouansp_wiki_delete_on_uninstall,
+						'label'   => __( 'Delete all wiki posts when the plugin is deleted', 'clouds-and-spaceships' ),
+						'help'    => __( 'Off by default: articles are kept. Deactivating the plugin never deletes anything.', 'clouds-and-spaceships' ),
+						'toggle'  => false,
+					] );
+					?>
+				</div>
+			</div>
 		</div>
 
-		<!-- ── Wiki Contents Grid block defaults ─────────────────────────────────────────── -->
-		<div class="clouansp-settings-card">
-			<h2><?php esc_html_e( 'Wiki Content Grid defaults', 'clouds-and-spaceships' ); ?></h2>
-			<p class="description">
-				<?php esc_html_e( 'Default settings for wiki contents block.', 'clouds-and-spaceships' ); ?>
-			</p>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Grid Columns', 'clouds-and-spaceships' ); ?></th>
-					<td>
-						<fieldset>
-							<label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;">
-								<span><?php esc_html_e( 'Desktop', 'clouds-and-spaceships' ); ?></span>
-								<input type="number" name="clouansp_wiki_settings[grid_columns_desktop]"
-									value="<?php echo esc_attr( $clouansp_grid_desktop ); ?>" min="1" max="6" step="1" class="small-text" />
-							</label>
-							<label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;">
-								<span><?php esc_html_e( 'Tablet', 'clouds-and-spaceships' ); ?></span>
-								<input type="number" name="clouansp_wiki_settings[grid_columns_tablet]"
-									value="<?php echo esc_attr( $clouansp_grid_tablet ); ?>" min="1" max="4" step="1" class="small-text" />
-							</label>
-							<label style="display:inline-flex;align-items:center;gap:6px;">
-								<span><?php esc_html_e( 'Mobile', 'clouds-and-spaceships' ); ?></span>
-								<input type="number" name="clouansp_wiki_settings[grid_columns_mobile]"
-									value="<?php echo esc_attr( $clouansp_grid_mobile ); ?>" min="1" max="2" step="1" class="small-text" />
-							</label>
-						</fieldset>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Gap (px)', 'clouds-and-spaceships' ); ?></th>
-					<td>
-						<fieldset>
-							<label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;">
-								<span><?php esc_html_e( 'Column', 'clouds-and-spaceships' ); ?></span>
-								<input type="number" name="clouansp_wiki_settings[grid_column_gap]"
-									value="<?php echo esc_attr( $clouansp_grid_col_gap ); ?>" min="0" max="64" step="1" class="small-text" />
-							</label>
-							<label style="display:inline-flex;align-items:center;gap:6px;">
-								<span><?php esc_html_e( 'Row', 'clouds-and-spaceships' ); ?></span>
-								<input type="number" name="clouansp_wiki_settings[grid_row_gap]"
-									value="<?php echo esc_attr( $clouansp_grid_row_gap ); ?>" min="0" max="64" step="1" class="small-text" />
-							</label>
-						</fieldset>
-					</td>
-				</tr>
-			</table>
-		</div>
-
-		<!-- ── Infobox colours ─────────────────────────────────────── -->
-		<div class="clouansp-settings-card">
-			<h2><?php esc_html_e( 'Infobox colours', 'clouds-and-spaceships' ); ?></h2>
-			<p class="description">
-				<?php esc_html_e( 'Default colour settings for infobox blocks. All colors can be overwritten on individual infobox level.', 'clouds-and-spaceships' ); ?>
-			</p>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row">
-						<label for="clouansp_infobox_bg"><?php esc_html_e( 'Infobox Background', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input type="color" id="clouansp_infobox_bg"
-							name="clouansp_wiki_settings[infobox_bg_color]"
-							value="<?php echo esc_attr( $clouansp_infobox_bg ?: '#ffffff' ); ?>"
-							<?php disabled( '', $clouansp_infobox_bg ); ?> />
-						<label style="margin-left:8px;">
-							<input type="checkbox" class="clouansp-field-clear" data-field="clouansp_infobox_bg"
-								<?php checked( '', $clouansp_infobox_bg ); ?> />
-							<?php esc_html_e( 'Use theme default', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description"><?php esc_html_e( 'Background color for the infobox wrapper. Defaults to #ffffff.', 'clouds-and-spaceships' ); ?></p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row">
-						<label for="clouansp_infobox_text"><?php esc_html_e( 'Infobox Text', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input type="color" id="clouansp_infobox_text"
-							name="clouansp_wiki_settings[infobox_text_color]"
-							value="<?php echo esc_attr( $clouansp_infobox_text ?: '#000000' ); ?>"
-							<?php disabled( '', $clouansp_infobox_text ); ?> />
-						<label style="margin-left:8px;">
-							<input type="checkbox" class="clouansp-field-clear" data-field="clouansp_infobox_text"
-								<?php checked( '', $clouansp_infobox_text ); ?> />
-							<?php esc_html_e( 'Use theme default', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description"><?php esc_html_e( 'Text color for infoboxes, groups and their title bars. Defaults to the theme text color.', 'clouds-and-spaceships' ); ?></p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row">
-						<label for="clouansp_infobox_title"><?php esc_html_e( 'Title text', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input type="color" id="clouansp_infobox_title"
-							name="clouansp_wiki_settings[infobox_title_color]"
-							value="<?php echo esc_attr( $clouansp_infobox_title ?: '#000000' ); ?>"
-							<?php disabled( '', $clouansp_infobox_title ); ?> />
-						<label style="margin-left:8px;">
-							<input type="checkbox" class="clouansp-field-clear" data-field="clouansp_infobox_title"
-								<?php checked( '', $clouansp_infobox_title ); ?> />
-							<?php esc_html_e( 'Use theme default', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description"><?php esc_html_e( 'Text color for the infobox and group title bars. Defaults to the infobox text color.', 'clouds-and-spaceships' ); ?></p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row">
-						<label for="clouansp_infobox_contrast"><?php esc_html_e( 'Title background', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input type="color" id="clouansp_infobox_contrast"
-							name="clouansp_wiki_settings[infobox_contrast_color]"
-							value="<?php echo esc_attr( $clouansp_infobox_contrast ?: '#e0e0e0' ); ?>"
-							<?php disabled( '', $clouansp_infobox_contrast ); ?> />
-						<label style="margin-left:8px;">
-							<input type="checkbox" class="clouansp-field-clear" data-field="clouansp_infobox_contrast"
-								<?php checked( '', $clouansp_infobox_contrast ); ?> />
-							<?php esc_html_e( 'Use theme default', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description"><?php esc_html_e( 'Background color for the infobox title bars. Defaults to #e0e0e0.', 'clouds-and-spaceships' ); ?></p>
-					</td>
-				</tr>
-
-				<tr>
-					<th scope="row">
-						<label for="clouansp_infobox_accent"><?php esc_html_e( 'Background Accent', 'clouds-and-spaceships' ); ?></label>
-					</th>
-					<td>
-						<input type="color" id="clouansp_infobox_accent"
-							name="clouansp_wiki_settings[infobox_accent_color]"
-							value="<?php echo esc_attr( $clouansp_infobox_accent ?: '#f2f2f2' ); ?>"
-							<?php disabled( '', $clouansp_infobox_accent ); ?> />
-						<label style="margin-left:8px;">
-							<input type="checkbox" class="clouansp-field-clear" data-field="clouansp_infobox_accent"
-								<?php checked( '', $clouansp_infobox_accent ); ?> />
-							<?php esc_html_e( 'Use theme default', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description"><?php esc_html_e( 'Infobox inner group background color. Defaults to #f2f2f2.', 'clouds-and-spaceships' ); ?></p>
-					</td>
-				</tr>
-		
-			</table>
-			<h4><?php esc_html_e( '*Uncheck to set custom global default', 'clouds-and-spaceships' ); ?></h4>
-		</div>
-
-		<!-- ── Danger Zone ──────────────────────────────────────────── -->
-		<div class="clouansp-danger-zone">
-			<h2><?php esc_html_e( 'Danger Zone', 'clouds-and-spaceships' ); ?></h2>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Uninstall behavior', 'clouds-and-spaceships' ); ?></th>
-					<td>
-						<label class="clouansp-text-danger">
-							<input
-								type="checkbox"
-								name="clouansp_wiki_settings[wiki_delete_on_uninstall]"
-								value="1"
-								<?php checked( $clouansp_wiki_delete_on_uninstall ); ?>
-							/>
-							<?php esc_html_e( 'Delete all wiki posts when the plugin is uninstalled', 'clouds-and-spaceships' ); ?>
-						</label>
-						<p class="description">
-							<?php esc_html_e( 'When unchecked (default), wiki articles are kept after uninstall. Deactivating the plugin does not delete. Only applies when the plugin is deleted.', 'clouds-and-spaceships' ); ?>
-						</p>
-					</td>
-				</tr>
-			</table>
-		</div>
-
-		<?php submit_button( __( 'Save Settings', 'clouds-and-spaceships' ), 'secondary' ); ?>
+		<?php clouansp_admin_render_save_bar(); ?>
 	</form>
 
 </div>

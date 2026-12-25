@@ -132,7 +132,7 @@ function clouansp_transfer_rows(array $data, string $key): array {
 // ── Analysis ──────────────────────────────────────────────────────────────────
 
 /**
- * What an import of this package would do: version warnings, which items it
+ * What an import of this package would do: warnings, which items it
  * creates or updates, how each reference to content outside the package
  * resolves, and what happens to its images.
  */
@@ -190,7 +190,7 @@ function clouansp_transfer_analyse(array $package): array {
 			'sourceUrl'     => clouansp_transfer_str($package['manifest'], 'source_url'),
 			'exportedAt'    => clouansp_transfer_str($package['manifest'], 'exported_at'),
 		],
-		'warnings'   => clouansp_transfer_version_warnings($package['manifest']),
+		'warnings'   => array_merge(clouansp_transfer_version_warnings($package['manifest']), clouansp_transfer_feature_warnings($package)),
 		'items'      => $items,
 		'icons'      => count($package['icons']),
 		'references' => $references,
@@ -240,6 +240,22 @@ function clouansp_transfer_version_warnings(array $manifest): array {
 		);
 	}
 
+	return $warnings;
+}
+
+/**
+ * Warns about items of a feature that is switched off on this site. Without
+ * its post type registered they would arrive, but nobody could see them, and
+ * their terms would be dropped.
+ */
+function clouansp_transfer_feature_warnings(array $package): array {
+	$warnings = [];
+	if ($package['items']['wiki'] && ! post_type_exists('clouansp_wiki')) {
+		$warnings[] = __('Wikis are switched off on this site. Turn them on in the Wiki tab before you import. Otherwise the wikis stay hidden and lose their categories and tags.', 'clouds-and-spaceships');
+	}
+	if ($package['items']['glossary'] && ! post_type_exists('clouansp_glossary')) {
+		$warnings[] = __('The glossary is switched off on this site. Turn it on in the Glossary tab before you import. Otherwise the terms stay hidden and lose their categories.', 'clouds-and-spaceships');
+	}
 	return $warnings;
 }
 
@@ -489,7 +505,8 @@ function clouansp_transfer_import_media(array $entry, array &$ctx): int {
 	$attachment_id = media_handle_sideload(
 		['name' => $name, 'tmp_name' => $tmp],
 		0,
-		sanitize_text_field(clouansp_transfer_str($entry, 'title'))
+		sanitize_text_field(clouansp_transfer_str($entry, 'title')),
+		['post_excerpt' => wp_kses_post(clouansp_transfer_str($entry, 'caption'))]
 	);
 	if (is_wp_error($attachment_id)) {
 		wp_delete_file($tmp);
@@ -589,6 +606,10 @@ function clouansp_transfer_set_terms(int $post_id, string $post_type, array $ter
 	}
 }
 
+/**
+ * This site's term with the exported slug. A missing one is created below its
+ * parent, and so are missing parents. Existing terms stay as they are.
+ */
 function clouansp_transfer_term_id(string $taxonomy, array $term): int {
 	$slug = sanitize_title(clouansp_transfer_str($term, 'slug'));
 	if ($slug === '') {
@@ -600,13 +621,27 @@ function clouansp_transfer_term_id(string $taxonomy, array $term): int {
 		return (int) $existing->term_id;
 	}
 
+	// Files from before "ancestors" was added only have the slug of the parent,
+	// so there it has to exist already.
 	$parent_slug = sanitize_title(clouansp_transfer_str($term, 'parent'));
 	$parent      = $parent_slug !== '' ? get_term_by('slug', $parent_slug, $taxonomy) : false;
+	$parent_id   = $parent ? (int) $parent->term_id : 0;
+
+	$ancestors = array_filter((array) ($term['ancestors'] ?? []), 'is_array');
+	if (! $parent_id && $ancestors) {
+		$direct    = array_pop($ancestors);
+		$parent_id = clouansp_transfer_term_id($taxonomy, [
+			'slug'      => clouansp_transfer_str($direct, 'slug'),
+			'name'      => clouansp_transfer_str($direct, 'name'),
+			'parent'    => clouansp_transfer_str(end($ancestors) ?: [], 'slug'),
+			'ancestors' => $ancestors,
+		]);
+	}
 
 	$created = wp_insert_term(
 		sanitize_text_field(clouansp_transfer_str($term, 'name')) ?: $slug,
 		$taxonomy,
-		['slug' => $slug, 'parent' => $parent ? (int) $parent->term_id : 0]
+		['slug' => $slug, 'parent' => $parent_id]
 	);
 	return is_wp_error($created) ? 0 : (int) $created['term_id'];
 }

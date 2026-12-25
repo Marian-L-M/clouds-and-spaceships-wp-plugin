@@ -1,4 +1,5 @@
 import './index.scss';
+import './settings-form';
 
 /**
  * Confirmation prompts for destructive links on the settings screens.
@@ -8,9 +9,9 @@ import './index.scss';
  * without asking. It belongs with the settings chrome, where every tab gets it.
  */
 document.addEventListener( 'click', ( event ) => {
-	const link = ( event.target as Element | null )?.closest?.< HTMLAnchorElement >(
-		'a[data-confirm]'
-	);
+	const link = (
+		event.target as Element | null
+	 )?.closest?.< HTMLAnchorElement >( 'a[data-confirm]' );
 	if ( link && ! window.confirm( link.dataset.confirm ) ) {
 		event.preventDefault();
 	}
@@ -22,8 +23,36 @@ document.addEventListener( 'click', ( event ) => {
  * button press.
  */
 document.addEventListener( 'change', ( event ) => {
-	const select = ( event.target as Element | null )?.closest?.< HTMLSelectElement >(
-		'select[data-autosubmit]'
-	);
+	const select = (
+		event.target as Element | null
+	 )?.closest?.< HTMLSelectElement >( 'select[data-autosubmit]' );
 	select?.form?.submit();
+} );
+
+/**
+ * Dropdown menus (<details class="clouansp-menu">). The browser opens and
+ * closes them on its own; this adds what a menu is expected to do on top:
+ * Escape closes it and returns to its button, and so does a click elsewhere.
+ */
+document.addEventListener( 'keydown', ( event ) => {
+	if ( event.key !== 'Escape' ) {
+		return;
+	}
+	const menu = document.querySelector< HTMLDetailsElement >(
+		'details.clouansp-menu[open]'
+	);
+	if ( menu ) {
+		menu.open = false;
+		menu.querySelector( 'summary' )?.focus();
+	}
+} );
+
+document.addEventListener( 'click', ( event ) => {
+	document
+		.querySelectorAll< HTMLDetailsElement >( 'details.clouansp-menu[open]' )
+		.forEach( ( menu ) => {
+			if ( ! menu.contains( event.target as Node ) ) {
+				menu.open = false;
+			}
+		} );
 } );

@@ -1,46 +1,58 @@
-import { useEffect, useRef, useState } from '@wordpress/element';
 import { useDispatch } from '@wordpress/data';
+import { useEffect, useRef, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
-import { __, sprintf } from '@wordpress/i18n';
+import EditorHeader, { headerState } from '../../../shared/admin/EditorHeader';
+import { ModeContent } from '../../../shared/admin/ModeLayout';
 import Notices from '../../../shared/admin/Notices';
-import EditorHeader from '../../../shared/admin/EditorHeader';
-import TabBar from './TabBar';
-import ContextPanel from './ContextPanel';
-import SettingsPanel from './panels/SettingsPanel';
-import DescriptionPanel from './panels/DescriptionPanel';
-import ObjectsPanel from './panels/ObjectsPanel';
-import AreasPanel from './panels/AreasPanel';
-import LabelsPanel from './panels/LabelsPanel';
-import HierarchyPanel from './panels/HierarchyPanel';
-import PreviewPanel from './panels/PreviewPanel';
-import { useMapResource } from './useMapResource';
-import { apiFetch } from '../utils';
-import { normalizeNodesForShapeType } from '../areas';
-import { defaultLabelFormData, collectLabelPayload } from './forms/LabelForm';
-import {
-	defaultObjectFormData,
+import { useLeaveWarning, useSaves } from '../../../shared/admin/saves';
+import AreaForm from './forms/AreaForm';
+import HierarchyRegionForm from './forms/HierarchyRegionForm';
+import LabelForm, {
+	collectLabelPayload,
+	defaultLabelFormData,
+} from './forms/LabelForm';
+import NodeList from './forms/NodeList';
+import ObjectForm, {
 	collectObjectPayload,
+	defaultObjectFormData,
 } from './forms/ObjectForm';
-import { defaultAreaFormData } from './forms/AreaForm';
+import ItemDetails, { type OpenItem } from './ItemDetails';
+import { AREAS, LABELS, OBJECTS, REGIONS, pick, type ItemKind } from './itemKinds';
+import MapModeRail from './MapModeRail';
+import AreasPanel from './panels/AreasPanel';
+import DescriptionPanel from './panels/DescriptionPanel';
+import HierarchyPanel from './panels/HierarchyPanel';
+import LabelsPanel from './panels/LabelsPanel';
+import ObjectsPanel from './panels/ObjectsPanel';
+import PreviewPanel from './panels/PreviewPanel';
+import SettingsPanel from './panels/SettingsPanel';
+import UnsavedDialog from './UnsavedDialog';
+import { DRAFT_ID, useItems, type Item, type ItemList } from './useItems';
+import { useMapResource } from './useMapResource';
+import { normalizeNodesForShapeType } from '../areas';
+import { iconLibraryCache, loadIconLibraryIntoCache } from '../icons';
+import { apiFetch } from '../utils';
+import type { MapLayers } from '../layers';
+import type { OtherLayers } from './useAddTool';
 import type {
-	MapSettings,
-	MapObject,
+	HierarchyRegion,
+	LabelFormData,
+	LibraryIcon,
 	MapArea,
 	MapLabel,
-	HierarchyRegion,
-	HierarchyFormData,
+	MapObject,
+	MapSettings,
 	Node,
-	ObjectSavePayload,
-	LabelSavePayload,
-	AreaFormData,
+	ParentMapRef,
 	PostStatus,
 	ShapeType,
 	Tab,
-	ParentMapRef,
 } from '../../types';
 
 function buildInitialSettings(): MapSettings {
-	const d = window.clouanspMapEditor || ( {} as typeof window.clouanspMapEditor );
+	const d =
+		window.clouanspMapEditor || ( {} as typeof window.clouanspMapEditor );
 	return {
 		status: d.status ?? 'draft',
 		title: d.title ?? '',
@@ -69,103 +81,210 @@ function buildInitialSettings(): MapSettings {
 }
 
 export default function MapEditorApp() {
-	const d = window.clouanspMapEditor || ( {} as typeof window.clouanspMapEditor );
+	const d =
+		window.clouanspMapEditor || ( {} as typeof window.clouanspMapEditor );
 	const mapId = d.mapId || 0;
 	const isNew = d.isNew || false;
 	const overviewUrl = d.overviewUrl || '#';
 	const wpEditUrl = d.wpEditUrl || '';
 	const initialParentMaps: ParentMapRef[] = d.parentMaps || [];
 
+	const saves = useSaves();
+	const { createSuccessNotice } = useDispatch( noticesStore );
+
+	const [ activeTab, setActiveTab ] = useState< Tab >( 'settings' );
+	const [ viewUrl, setViewUrl ] = useState< string >( d.viewUrl || '' );
+	const [ isSaving, setIsSaving ] = useState( false );
+
+	// ── Items ─────────────────────────────────────────────────────────────────
+
+	const objects = useItems< MapObject >();
+	const areas = useItems< MapArea >();
+	const labels = useItems< MapLabel >();
+	const regions = useItems< HierarchyRegion >();
+
 	const [ settings, setSettings ] =
 		useState< MapSettings >( buildInitialSettings );
-	const [ viewUrl, setViewUrl ] = useState< string >( d.viewUrl || '' );
-	const [ activeTab, setActiveTab ] = useState< Tab >( 'settings' );
-	const [ objectsList, setObjectsList ] = useState< MapObject[] >( [] );
-	const [ areasList, setAreasList ] = useState< MapArea[] >( [] );
-	const [ selectedObjectId, setSelectedObjectId ] = useState< number | null >(
+
+	// Everything loads once, up front. The Preview mode draws objects, areas
+	// and labels, and loading a list again would drop what is being edited.
+	const objectsState = useMapResource< MapObject >(
+		mapId,
+		OBJECTS.route,
+		OBJECTS.text.loadFailed,
+		saves,
+		objects.load
+	);
+	const areasState = useMapResource< MapArea >(
+		mapId,
+		AREAS.route,
+		AREAS.text.loadFailed,
+		saves,
+		areas.load
+	);
+	const labelsState = useMapResource< MapLabel >(
+		mapId,
+		LABELS.route,
+		LABELS.text.loadFailed,
+		saves,
+		labels.load
+	);
+	const regionsState = useMapResource< HierarchyRegion >(
+		settings.isMaster ? mapId : 0,
+		REGIONS.route,
+		REGIONS.text.loadFailed,
+		saves,
+		regions.load
+	);
+
+	// The focused node of the open area. The canvas highlights it and inserts
+	// after it, and so does "Add node" in the form.
+	const [ focusedNodeIdx, setFocusedNodeIdx ] = useState< number | null >(
 		null
 	);
-	const [ selectedAreaId, setSelectedAreaId ] = useState< number | null >(
-		null
-	);
-	// The focused node of the selected area. It lives here because the Areas
-	// canvas and the context panel's node list both read and set it, and they
-	// are siblings: the canvas highlights it and inserts after it, and the
-	// panel's Add Node button inserts after it too.
-	const [ focusedAreaNodeIdx, setFocusedAreaNodeIdx ] = useState<
-		number | null
-	>( null );
-	const [ labelsList, setLabelsList ] = useState< MapLabel[] >( [] );
-	const [ selectedLabelId, setSelectedLabelId ] = useState< number | null >(
-		null
-	);
-	const [ selectedRegionId, setSelectedRegionId ] = useState< number | null >(
-		null
-	);
-	const [ regionsList, setRegionsList ] = useState< HierarchyRegion[] >( [] );
 
-	// Objects, areas and labels load once, up front: the Preview tab draws all
-	// three, so they cannot wait for their own tab to be opened.
-	useMapResource< MapObject >( mapId, 'objects', setObjectsList );
-	useMapResource< MapArea >( mapId, 'areas', setAreasList );
-	useMapResource< MapLabel >( mapId, 'labels', setLabelsList );
-	const [ isSaving, setIsSaving ] = useState( false );
-	const { createSuccessNotice, createErrorNotice } =
-		useDispatch( noticesStore );
+	const [ showsOthers, setShowsOthers ] = useState( true );
 
-	const selectedObject =
-		objectsList.find( ( o ) => o.id === selectedObjectId ) || null;
-	const selectedArea =
-		areasList.find( ( a ) => a.id === selectedAreaId ) || null;
-	const selectedLabel =
-		labelsList.find( ( l ) => l.id === selectedLabelId ) || null;
-	const selectedRegion =
-		regionsList.find( ( r ) => r.id === selectedRegionId ) || null;
-
-	// Warn before leaving with unsaved map settings, or while a debounced
-	// area-geometry save is still pending. Everything else persists through
-	// its own endpoint as you edit.
-	const savedSettingsRef = useRef( JSON.stringify( buildInitialSettings() ) );
-
-	useEffect( () => {
-		function handleBeforeUnload( e: BeforeUnloadEvent ) {
-			if (
-				JSON.stringify( settings ) !== savedSettingsRef.current ||
-				areaGeomSave.current.timer !== null
-			) {
-				e.preventDefault();
-				e.returnValue = '';
-			}
-		}
-		window.addEventListener( 'beforeunload', handleBeforeUnload );
-		return () =>
-			window.removeEventListener( 'beforeunload', handleBeforeUnload );
-	}, [ settings ] );
-
-	// ── Tab switching ─────────────────────────────────────────────────────────
-
-	function handleTabChange( tab: Tab ) {
-		if ( tab !== 'objects' ) setSelectedObjectId( null );
-		if ( tab !== 'labels' ) setSelectedLabelId( null );
-		if ( tab !== 'areas' ) setSelectedAreaId( null );
-		if ( tab !== 'hierarchy' ) setSelectedRegionId( null );
-		setActiveTab( tab );
-	}
-
-	// ── Map settings save ─────────────────────────────────────────────────────
+	const layers = {
+		areas: areas.items,
+		objects: objects.items,
+		labels: labels.items,
+	};
 
 	/**
-	 * Persists the map settings. `override` lets a panel hand in state it holds
-	 * more recently than React does (the Description tab reads TinyMCE back on
-	 * click). Resolves true when the map is saved and the page is staying put —
+	 * What the canvas shows faintly below the layer that is being edited.
+	 * @param edited
+	 */
+	function layersBeside( edited: keyof MapLayers ): OtherLayers {
+		return {
+			layers: showsOthers ? { ...layers, [ edited ]: undefined } : {},
+			isShown: showsOthers,
+			onToggle: () => setShowsOthers( ( shown ) => ! shown ),
+		};
+	}
+
+	const [ icons, setIcons ] = useState< LibraryIcon[] >(
+		iconLibraryCache || []
+	);
+	const needsIcons = objects.selected !== null && iconLibraryCache === null;
+	useEffect( () => {
+		if ( needsIcons ) {
+			void saves.load(
+				async () => {
+					await loadIconLibraryIntoCache();
+					setIcons( iconLibraryCache || [] );
+				},
+				__(
+					'The icon library could not be loaded.',
+					'clouds-and-spaceships'
+				)
+			);
+		}
+	}, [ needsIcons ] );
+
+	// ── Unsaved input ─────────────────────────────────────────────────────────
+
+	// What is stored, to compare with. Objects, areas, labels and regions have
+	// their own forms and requests.
+	const [ savedSettings, setSavedSettings ] = useState( () =>
+		JSON.stringify( settings )
+	);
+	const latestSettings = useRef( settings );
+	latestSettings.current = settings;
+	const hasUnsavedSettings = JSON.stringify( settings ) !== savedSettings;
+
+	// The form refills this on every render, so it is safe to clear it once
+	// the question about unsaved input is answered.
+	const openItem = useRef< OpenItem | null >( null );
+	const [ isItemDirty, setIsItemDirty ] = useState( false );
+	const [ leaving, setLeaving ] = useState< {
+		title: string;
+		next: () => void;
+	} | null >( null );
+
+	// Creating a map ends in a page load that nobody has to confirm.
+	const isRedirecting = useRef( false );
+	useLeaveWarning(
+		() =>
+			! isRedirecting.current &&
+			( hasUnsavedSettings || isItemDirty || saves.state !== 'saved' )
+	);
+
+	/**
+	 * Does something that closes the open form. If it holds unsaved input, the
+	 * user decides first, and the answer runs `next` or not. Gives whether it
+	 * ran right away.
+	 *
+	 * @param {Function} next
+	 */
+	function leaveItem( next: () => void ): boolean {
+		if ( openItem.current?.isDirty() ) {
+			setLeaving( { title: openItem.current.title, next } );
+			return false;
+		}
+		next();
+		return true;
+	}
+
+	function openRow< T extends Item >( list: ItemList< T >, id: number ) {
+		return (
+			list.selected?.id === id || leaveItem( () => list.select( id ) )
+		);
+	}
+
+	function closeRow< T extends Item >( list: ItemList< T > ) {
+		leaveItem( () => list.select( null ) );
+	}
+
+	function handleTabChange( tab: Tab ) {
+		leaveItem( () => {
+			objects.select( null );
+			areas.select( null );
+			labels.select( null );
+			regions.select( null );
+			setActiveTab( tab );
+		} );
+	}
+
+	// ── Map settings ──────────────────────────────────────────────────────────
+
+	/**
+	 * Saves the map, and with it an open form with unsaved input and whatever
+	 * failed before. `override` lets a panel hand in state it holds more
+	 * recently than React does (the Description mode reads TinyMCE back on
+	 * click). Resolves true when the map is saved and the page is staying put:
 	 * false on failure, and after creating a map, where we are already
 	 * navigating to the new map's editor.
+	 * @param override
 	 */
 	async function handleSave( override?: MapSettings ): Promise< boolean > {
-		const next = override ?? settings;
-		if ( override ) setSettings( override );
+		if ( override ) {
+			latestSettings.current = override;
+			setSettings( override );
+		}
 		setIsSaving( true );
-		const payload = {
+		await saves.retryFailed();
+		if ( openItem.current?.isDirty() ) {
+			await openItem.current.save();
+		}
+		const isSaved = await saves.run( storeSettings, {
+			error: __(
+				'The map could not be saved.',
+				'clouds-and-spaceships'
+			),
+			key: 'settings',
+		} );
+		setIsSaving( isRedirecting.current );
+		return isSaved ?? false;
+	}
+
+	async function storeSettings(): Promise< boolean > {
+		const next = latestSettings.current;
+		const data = await apiFetch< {
+			created?: boolean;
+			edit_url?: string;
+			view_url?: string;
+		} >( 'POST', '/maps', {
 			map_id: mapId,
 			title: next.title,
 			description: next.description,
@@ -187,438 +306,346 @@ export default function MapEditorApp() {
 			show_areas: next.showAreas,
 			show_objects: next.showObjects,
 			show_labels: next.showLabels,
-		};
-		try {
-			const data = await apiFetch< {
-				created?: boolean;
-				edit_url?: string;
-				view_url?: string;
-			} >( 'POST', '/maps', payload );
-			savedSettingsRef.current = JSON.stringify( next );
-			if ( data.created && data.edit_url ) {
-				window.location.href = data.edit_url;
-				return false;
-			}
-			if ( data.view_url !== undefined ) {
-				setViewUrl( data.view_url );
-			}
-			createSuccessNotice( __( 'Map saved.', 'clouds-and-spaceships' ), {
-				type: 'snackbar',
-			} );
-			return true;
-		} catch ( err ) {
-			createErrorNotice(
-				( err as Error ).message ||
-					__( 'Save failed.', 'clouds-and-spaceships' ),
-				{ type: 'snackbar' }
-			);
+		} );
+		setSavedSettings( JSON.stringify( next ) );
+		if ( data.created && data.edit_url ) {
+			isRedirecting.current = true;
+			window.location.href = data.edit_url;
 			return false;
-		} finally {
-			setIsSaving( false );
 		}
+		if ( data.view_url !== undefined ) {
+			setViewUrl( data.view_url );
+		}
+		createSuccessNotice( __( 'Map saved.', 'clouds-and-spaceships' ), {
+			type: 'snackbar',
+		} );
+		return true;
 	}
 
 	/**
-	 * Description tab hand-off: save first so the WordPress editor opens on the
-	 * current content rather than silently discarding it, then leave. A failed
-	 * save keeps the user here with the error notice.
+	 * Description mode hand-off: save first so the WordPress editor opens on
+	 * the current content rather than silently discarding it, then leave. A
+	 * failed save keeps the user here with the error notice.
+	 * @param description
 	 */
 	async function handleEditInWordPress( description: string ) {
-		if ( ! wpEditUrl ) return;
-		// handleSave marks the settings clean, so no unsaved-changes prompt fires.
-		if ( await handleSave( { ...settings, description } ) ) {
+		if (
+			wpEditUrl &&
+			( await handleSave( { ...latestSettings.current, description } ) )
+		) {
 			window.location.href = wpEditUrl;
 		}
 	}
 
-	// ── Object operations ─────────────────────────────────────────────────────
+	// ── Adding, copying and deleting ──────────────────────────────────────────
 
-	async function handleObjectSave(
-		formPayload: ObjectSavePayload
-	): Promise< MapObject | undefined > {
-		if ( ! selectedObjectId ) return;
-		const data = await apiFetch< MapObject >(
-			'POST',
-			`/objects/${ selectedObjectId }`,
-			formPayload
-		);
-		setObjectsList( ( prev ) =>
-			prev.map( ( o ) => ( o.id === selectedObjectId ? data : o ) )
-		);
-		return data;
-	}
-
-	async function handleObjectPositionUpdate(
-		id: number,
-		x: number,
-		y: number
-	): Promise< void > {
-		try {
-			const data = await apiFetch< MapObject >(
-				'PATCH',
-				`/objects/${ id }/position`,
-				{ x, y }
-			);
-			setObjectsList( ( prev ) =>
-				prev.map( ( o ) => ( o.id === id ? data : o ) )
-			);
-		} catch {
-			/* position patches fail silently */
-		}
-	}
-
-	// Live/local updates: keyboard nudges patch the in-memory object so the
-	// canvas moves immediately; the position PATCH persists shortly after.
-	function handleObjectLocalUpdate(
-		id: number,
-		patch: Partial< MapObject >
+	/**
+	 * Stores a new row and opens its form.
+	 * @param list
+	 * @param kind
+	 * @param payload
+	 */
+	function createRow< T extends Item, F >(
+		list: ItemList< T >,
+		kind: ItemKind< T, F >,
+		payload: object
 	) {
-		setObjectsList( ( prev ) =>
-			prev.map( ( o ) => ( o.id === id ? { ...o, ...patch } : o ) )
-		);
-	}
-
-	async function handleObjectDuplicate( id: number ) {
-		const obj = objectsList.find( ( o ) => o.id === id );
-		if ( ! obj ) return;
-		const payload = collectObjectPayload(
-			defaultObjectFormData( obj, null, null )
-		);
-		payload.x += 24;
-		payload.y += 24;
-		const created = await handleObjectAdd( payload );
-		setSelectedObjectId( created.id );
-	}
-
-	// ── Label operations ──────────────────────────────────────────────────────
-
-	async function handleLabelAdd(
-		payload: LabelSavePayload
-	): Promise< MapLabel > {
-		const data = await apiFetch< MapLabel >(
-			'POST',
-			`/maps/${ mapId }/labels`,
-			payload
-		);
-		setLabelsList( ( prev ) => [ ...prev, data ] );
-		return data;
-	}
-
-	async function handleLabelSave(
-		payload: LabelSavePayload
-	): Promise< MapLabel | undefined > {
-		if ( ! selectedLabelId ) return;
-		const data = await apiFetch< MapLabel >(
-			'POST',
-			`/labels/${ selectedLabelId }`,
-			payload
-		);
-		setLabelsList( ( prev ) =>
-			prev.map( ( l ) => ( l.id === selectedLabelId ? data : l ) )
-		);
-		return data;
-	}
-
-	async function handleLabelGeometryUpdate(
-		id: number,
-		geometry: Partial< {
-			x: number;
-			y: number;
-			offset_x: number;
-			offset_y: number;
-		} >
-	): Promise< void > {
-		try {
-			const data = await apiFetch< MapLabel >(
-				'PATCH',
-				`/labels/${ id }/position`,
-				geometry
-			);
-			setLabelsList( ( prev ) =>
-				prev.map( ( l ) => ( l.id === id ? data : l ) )
-			);
-		} catch {
-			/* position patches fail silently */
-		}
-	}
-
-	// Live preview: form edits update the in-memory label immediately so the
-	// canvas reflects colors/text/placement before saving.
-	function handleLabelLocalUpdate( id: number, patch: Partial< MapLabel > ) {
-		setLabelsList( ( prev ) =>
-			prev.map( ( l ) => ( l.id === id ? { ...l, ...patch } : l ) )
-		);
-	}
-
-	async function handleLabelDuplicate( id: number ) {
-		const label = labelsList.find( ( l ) => l.id === id );
-		if ( ! label ) return;
-		const payload = collectLabelPayload(
-			defaultLabelFormData( label, null, null )
-		);
-		payload.x += 24;
-		payload.y += 24;
-		const created = await handleLabelAdd( payload );
-		setSelectedLabelId( created.id );
-	}
-
-	async function handleLabelDeleteById( id: number ) {
-		await apiFetch( 'DELETE', `/labels/${ id }` );
-		setLabelsList( ( prev ) => prev.filter( ( l ) => l.id !== id ) );
-		if ( selectedLabelId === id ) setSelectedLabelId( null );
-	}
-
-	// ── Area operations ───────────────────────────────────────────────────────
-
-	// Canvas node edits, node-list edits, and shape-type switches update local
-	// state for instant feedback and are persisted shortly after via the
-	// geometry PATCH — matching how object/label moves save immediately. The
-	// debounce absorbs per-keystroke node-list edits; reading the area from a
-	// ref at flush time sends the latest geometry.
-	const areasRef = useRef( areasList );
-	areasRef.current = areasList;
-	const areaGeomSave = useRef< {
-		timer: number | null;
-		areaId: number | null;
-	} >( {
-		timer: null,
-		areaId: null,
-	} );
-
-	async function commitAreaGeometry( areaId: number ) {
-		const area = areasRef.current.find( ( a ) => a.id === areaId );
-		if ( ! area ) return;
-		try {
-			await apiFetch( 'PATCH', `/areas/${ areaId }/nodes`, {
-				nodes: JSON.stringify( area.nodes || [] ),
-				shape_type: area.shape_type || 'POLYGON',
-			} );
-		} catch {
-			/* geometry patches fail silently */
-		}
-	}
-
-	function scheduleAreaGeometrySave( areaId: number ) {
-		const pending = areaGeomSave.current;
-		if ( pending.timer ) {
-			window.clearTimeout( pending.timer );
-			// Switching areas mid-debounce: flush the previous one first.
-			if ( pending.areaId !== null && pending.areaId !== areaId ) {
-				void commitAreaGeometry( pending.areaId );
-			}
-		}
-		pending.areaId = areaId;
-		pending.timer = window.setTimeout( () => {
-			pending.timer = null;
-			pending.areaId = null;
-			void commitAreaGeometry( areaId );
-		}, 600 );
-	}
-
-	async function handleAreaSave(
-		formData: AreaFormData
-	): Promise< MapArea | undefined > {
-		if ( ! selectedAreaId ) return;
-		const area = areasList.find( ( a ) => a.id === selectedAreaId );
-		if ( ! area ) return;
-		const payload = { ...formData, nodes: JSON.stringify( area.nodes ) };
-		const data = await apiFetch< MapArea >(
-			'POST',
-			`/areas/${ selectedAreaId }`,
-			payload
-		);
-		setAreasList( ( prev ) =>
-			prev.map( ( a ) => ( a.id === selectedAreaId ? data : a ) )
-		);
-		return data;
-	}
-
-	// Live preview: form edits update the in-memory area immediately so the
-	// canvas reflects fill/stroke/label styling before saving. Geometry and
-	// shape type have their own handlers — they normalize nodes and schedule a
-	// persist, which a blind style patch must not bypass.
-	function handleAreaLocalUpdate( id: number, patch: Partial< MapArea > ) {
-		setAreasList( ( prev ) =>
-			prev.map( ( a ) => ( a.id === id ? { ...a, ...patch } : a ) )
-		);
-	}
-
-	function handleAreaNodesUpdate( areaId: number, nodes: Node[] ) {
-		setAreasList( ( prev ) =>
-			prev.map( ( a ) => ( a.id === areaId ? { ...a, nodes } : a ) )
-		);
-		scheduleAreaGeometrySave( areaId );
-	}
-
-	function handleAreaShapeTypeChange( areaId: number, shapeType: ShapeType ) {
-		setAreasList( ( prev ) =>
-			prev.map( ( a ) => {
-				if ( a.id !== areaId ) return a;
-				return {
-					...a,
-					shape_type: shapeType,
-					nodes: normalizeNodesForShapeType(
-						a.nodes || [],
-						shapeType
-					),
-				};
-			} )
-		);
-		scheduleAreaGeometrySave( areaId );
-	}
-
-	// ── Object add / delete ───────────────────────────────────────────────────
-
-	async function handleObjectAdd(
-		payload: ObjectSavePayload
-	): Promise< MapObject > {
-		const data = await apiFetch< MapObject >(
-			'POST',
-			`/maps/${ mapId }/objects`,
-			payload
-		);
-		setObjectsList( ( prev ) => [ ...prev, data ] );
-		return data;
-	}
-
-	async function handleObjectDeleteById( id: number ) {
-		await apiFetch( 'DELETE', `/objects/${ id }` );
-		setObjectsList( ( prev ) => prev.filter( ( o ) => o.id !== id ) );
-		if ( selectedObjectId === id ) setSelectedObjectId( null );
-	}
-
-	async function handleAreaDuplicate( id: number ) {
-		const area = areasList.find( ( a ) => a.id === id );
-		if ( ! area ) return;
-		const W = settings.width || 1000;
-		const H = W / ( settings.aspectRatio || 1 );
-		// Nodes are normalized 0–1; offset the copy by 24 px worth.
-		const nodes = ( area.nodes || [] ).map( ( n ) => ( {
-			...n,
-			x: n.x + 24 / W,
-			y: n.y + 24 / H,
-		} ) );
-		const payload = {
-			...defaultAreaFormData( area ),
-			nodes: JSON.stringify( nodes ),
-		};
-		const data = await apiFetch< MapArea >(
-			'POST',
-			`/maps/${ mapId }/areas`,
-			payload
-		);
-		setAreasList( ( prev ) => [ ...prev, data ] );
-		setSelectedAreaId( data.id );
-	}
-
-	async function handleAreaDeleteById( id: number ) {
-		await apiFetch( 'DELETE', `/areas/${ id }` );
-		setAreasList( ( prev ) => prev.filter( ( a ) => a.id !== id ) );
-		if ( selectedAreaId === id ) setSelectedAreaId( null );
-	}
-
-	// ── Hierarchy region operations ───────────────────────────────────────────
-
-	// Live preview, as for areas — region styling repaints as you edit it.
-	function handleRegionLocalUpdate(
-		id: number,
-		patch: Partial< HierarchyRegion >
-	) {
-		setRegionsList( ( prev ) =>
-			prev.map( ( r ) => ( r.id === id ? { ...r, ...patch } : r ) )
-		);
-	}
-
-	function handleRegionNodesUpdate( regionId: number, nodes: Node[] ) {
-		setRegionsList( ( prev ) =>
-			prev.map( ( r ) => ( r.id === regionId ? { ...r, nodes } : r ) )
-		);
-	}
-
-	// Local-only, like node edits — persisted by the context panel's Save.
-	function handleRegionShapeTypeChange(
-		regionId: number,
-		shapeType: ShapeType
-	) {
-		setRegionsList( ( prev ) =>
-			prev.map( ( r ) => {
-				if ( r.id !== regionId ) return r;
-				return {
-					...r,
-					shape_type: shapeType,
-					nodes: normalizeNodesForShapeType(
-						r.nodes || [],
-						shapeType
-					),
-				};
-			} )
-		);
-	}
-
-	async function handleRegionSave(
-		formData: HierarchyFormData
-	): Promise< HierarchyRegion | undefined > {
-		if ( ! selectedRegionId || ! formData.child_map_id ) {
-			throw new Error( __( 'Select a child map before saving.', 'clouds-and-spaceships' ) );
-		}
-
-		const region = regionsList.find( ( r ) => r.id === selectedRegionId );
-		if ( ! region ) return;
-
-		// Spread the form rather than listing fields: an omitted field falls back
-		// to its REST default, so a hand-maintained list silently resets any
-		// control added to the form but forgotten here. child_map_label is
-		// editor-only (PostSearch's display text) and has no REST arg; shape
-		// type comes from the region, which already applied the change.
-		const { child_map_label: _label, ...styleFields } = formData;
-		const payload = {
-			...styleFields,
-			shape_type: region.shape_type || 'POLYGON',
-			nodes: JSON.stringify( region.nodes ),
-		};
-
-		const data =
-			selectedRegionId === -1
-				? // Unsaved draft — create.
-				  await apiFetch< HierarchyRegion >(
+		leaveItem( () => {
+			void saves.run(
+				async () => {
+					const row = await apiFetch< T >(
 						'POST',
-						`/maps/${ mapId }/hierarchy`,
+						`/maps/${ mapId }/${ kind.route }`,
 						payload
-				  )
-				: await apiFetch< HierarchyRegion >(
-						'POST',
-						`/hierarchy/${ selectedRegionId }`,
-						payload
-				  );
-
-		setRegionsList( ( prev ) =>
-			prev.map( ( r ) => ( r.id === selectedRegionId ? data : r ) )
-		);
-		// After creating a draft, update the selected ID to the real one.
-		if ( selectedRegionId === -1 ) setSelectedRegionId( data.id );
-		return data;
+					);
+					list.add( row );
+					openRow( list, row.id );
+				},
+				{ error: kind.text.addFailed }
+			);
+		} );
 	}
 
-	async function handleRegionDeleteById( id: number ) {
-		if ( id === -1 ) {
-			setRegionsList( ( prev ) => prev.filter( ( r ) => r.id !== -1 ) );
-			setSelectedRegionId( null );
+	async function deleteRow< T extends Item, F >(
+		list: ItemList< T >,
+		kind: ItemKind< T, F >,
+		id: number
+	) {
+		// eslint-disable-next-line no-alert
+		if ( ! window.confirm( kind.text.confirmDelete ) ) {
 			return;
 		}
-		await apiFetch( 'DELETE', `/hierarchy/${ id }` );
-		setRegionsList( ( prev ) => prev.filter( ( r ) => r.id !== id ) );
-		if ( selectedRegionId === id ) setSelectedRegionId( null );
+		const key = `${ kind.route }-${ id }`;
+		// A move that is still on its way would arrive after the item is gone.
+		await saves.flush( key );
+		await saves.run(
+			async () => {
+				if ( id !== DRAFT_ID ) {
+					await apiFetch( 'DELETE', `/${ kind.route }/${ id }` );
+				}
+				saves.forget( key );
+				saves.forget( `${ key }-form` );
+				list.remove( id );
+			},
+			{ error: kind.text.deleteFailed }
+		);
 	}
+
+	// Copies are taken from the row when it is their turn: if there was
+	// unsaved input, the user has just decided whether it belongs to it.
+
+	function duplicateObject( id: number ) {
+		leaveItem( () => {
+			const payload = collectObjectPayload(
+				defaultObjectFormData( objects.find( id )!, null, null )
+			);
+			payload.x += 24;
+			payload.y += 24;
+			createRow( objects, OBJECTS, payload );
+		} );
+	}
+
+	function duplicateLabel( id: number ) {
+		leaveItem( () => {
+			const payload = collectLabelPayload(
+				defaultLabelFormData( labels.find( id )!, null, null )
+			);
+			payload.x += 24;
+			payload.y += 24;
+			createRow( labels, LABELS, payload );
+		} );
+	}
+
+	function duplicateArea( id: number ) {
+		leaveItem( () => {
+			const area = areas.find( id )!;
+			createRow(
+				areas,
+				AREAS,
+				AREAS.toPayload( AREAS.toForm( area ), {
+					...area,
+					nodes: shiftNodes( area.nodes || [] ),
+				} )
+			);
+		} );
+	}
+
+	/**
+	 * Nodes are fractions of the canvas; copies sit 24 px further on.
+	 * @param nodes
+	 */
+	function shiftNodes( nodes: Node[] ): Node[] {
+		const width = settings.width || 1000;
+		const height = width / ( settings.aspectRatio || 1 );
+		return nodes.map( ( n ) => ( {
+			...n,
+			x: n.x + 24 / width,
+			y: n.y + 24 / height,
+		} ) );
+	}
+
+	// ── Moving and reshaping ──────────────────────────────────────────────────
+
+	// Moves show at once and save themselves shortly after. The delay takes in
+	// a held arrow key, or typing in the list of nodes.
+	const MOVE_DELAY = 500;
+
+	function movePoint< T extends MapObject | MapLabel, F >(
+		list: ItemList< T >,
+		kind: ItemKind< T, F >,
+		id: number,
+		position: Partial< T >
+	) {
+		list.commit( id, position );
+		const row = list.find( id );
+		if ( ! row ) {
+			return;
+		}
+		saves.later(
+			() =>
+				apiFetch(
+					'PATCH',
+					`/${ kind.route }/${ id }/position`,
+					pick( row, kind.live )
+				),
+			{ error: kind.text.saveFailed, key: `${ kind.route }-${ id }` },
+			MOVE_DELAY
+		);
+	}
+
+	function reshapeArea(
+		id: number,
+		shape: { nodes: Node[]; shape_type?: ShapeType }
+	) {
+		areas.commit( id, shape );
+		const row = areas.find( id );
+		if ( ! row ) {
+			return;
+		}
+		saves.later(
+			() =>
+				apiFetch( 'PATCH', `/${ AREAS.route }/${ id }/nodes`, {
+					nodes: JSON.stringify( row.nodes || [] ),
+					shape_type: row.shape_type || 'POLYGON',
+				} ),
+			{ error: AREAS.text.saveFailed, key: `${ AREAS.route }-${ id }` },
+			MOVE_DELAY
+		);
+	}
+
+	function switchShape(
+		row: MapArea | HierarchyRegion,
+		shapeType: ShapeType
+	) {
+		return {
+			shape_type: shapeType,
+			nodes: normalizeNodesForShapeType( row.nodes || [], shapeType ),
+		};
+	}
+
+	// ── Forms ─────────────────────────────────────────────────────────────────
+
+	const formProps = {
+		saves,
+		openItem,
+		onDirtyChange: setIsItemDirty,
+	};
+
+	const objectForm = objects.selected && (
+		<ItemDetails
+			{ ...formProps }
+			key={ objects.selected.id }
+			kind={ OBJECTS }
+			list={ objects }
+			item={ objects.selected }
+			request={ ( id, payload ) =>
+				apiFetch( 'POST', `/${ OBJECTS.route }/${ id }`, payload )
+			}
+			onClose={ () => closeRow( objects ) }
+			onDelete={ () =>
+				deleteRow( objects, OBJECTS, objects.selected!.id )
+			}
+			onDuplicate={ () => duplicateObject( objects.selected!.id ) }
+		>
+			{ ( form, onChange ) => (
+				<ObjectForm
+					formData={ form }
+					onChange={ onChange }
+					icons={ icons }
+				/>
+			) }
+		</ItemDetails>
+	);
+
+	const labelForm = labels.selected && (
+		<ItemDetails
+			{ ...formProps }
+			key={ labels.selected.id }
+			kind={ LABELS }
+			list={ labels }
+			item={ labels.selected }
+			request={ ( id, payload ) =>
+				apiFetch( 'POST', `/${ LABELS.route }/${ id }`, payload )
+			}
+			onClose={ () => closeRow( labels ) }
+			onDelete={ () => deleteRow( labels, LABELS, labels.selected!.id ) }
+			onDuplicate={ () => duplicateLabel( labels.selected!.id ) }
+		>
+			{ ( form, onChange ) => (
+				<LabelForm formData={ form } onChange={ onChange } />
+			) }
+		</ItemDetails>
+	);
+
+	const area = areas.selected;
+	const areaForm = area && (
+		<ItemDetails
+			{ ...formProps }
+			key={ area.id }
+			kind={ AREAS }
+			list={ areas }
+			item={ area }
+			request={ ( id, payload ) =>
+				apiFetch( 'POST', `/${ AREAS.route }/${ id }`, payload )
+			}
+			onClose={ () => closeRow( areas ) }
+			onDelete={ () => deleteRow( areas, AREAS, area.id ) }
+			onDuplicate={ () => duplicateArea( area.id ) }
+		>
+			{ ( form, onChange ) => (
+				<>
+					<AreaForm
+						formData={ form }
+						onChange={ onChange }
+						onShapeTypeChange={ ( shapeType ) =>
+							reshapeArea(
+								area.id,
+								switchShape( area, shapeType )
+							)
+						}
+					/>
+					<NodeList
+						shape={ area }
+						onNodesChange={ ( nodes ) =>
+							reshapeArea( area.id, { nodes } )
+						}
+						focusedNodeIdx={ focusedNodeIdx }
+						onNodeFocusChange={ setFocusedNodeIdx }
+					/>
+				</>
+			) }
+		</ItemDetails>
+	);
+
+	const region = regions.selected;
+	const regionForm = region && (
+		<ItemDetails
+			{ ...formProps }
+			key={ region.id }
+			kind={ REGIONS }
+			list={ regions }
+			item={ region }
+			request={ ( id, payload ) =>
+				apiFetch(
+					'POST',
+					id === DRAFT_ID
+						? `/maps/${ mapId }/${ REGIONS.route }`
+						: `/${ REGIONS.route }/${ id }`,
+					payload
+				)
+			}
+			onClose={ () => closeRow( regions ) }
+			onDelete={ () => deleteRow( regions, REGIONS, region.id ) }
+		>
+			{ ( form, onChange ) => (
+				<>
+					<HierarchyRegionForm
+						formData={ form }
+						region={ region }
+						onChange={ onChange }
+						onShapeTypeChange={ ( shapeType ) =>
+							regions.preview(
+								region.id,
+								switchShape( region, shapeType )
+							)
+						}
+					/>
+					<NodeList
+						shape={ region }
+						onNodesChange={ ( nodes ) =>
+							regions.preview( region.id, { nodes } )
+						}
+					/>
+				</>
+			) }
+		</ItemDetails>
+	);
 
 	// ── Render ────────────────────────────────────────────────────────────────
 
 	const pageTitle = isNew
-		? __( 'New Map', 'clouds-and-spaceships' )
-		: sprintf(
-				/* translators: %s: map title. */
-				__( 'Edit: %s', 'clouds-and-spaceships' ),
-				settings.title || __( '(no title)', 'clouds-and-spaceships' )
-		  );
+		? __( 'New map', 'clouds-and-spaceships' )
+		: settings.title || __( '(no title)', 'clouds-and-spaceships' );
 
 	// Zoom control colors, resolved the same way the front end resolves them:
 	// this map's override, else the global default, else unset so the
@@ -627,11 +654,15 @@ export default function MapEditorApp() {
 	const zoomVars: Record< string, string > = {};
 	const zoomMain = settings.zoomMainColor || d.zoomMainDefault || '';
 	const zoomAccent = settings.zoomAccentColor || d.zoomAccentDefault || '';
-	if ( zoomMain ) zoomVars[ '--clouansp-map-zoom-main' ] = zoomMain;
-	if ( zoomAccent ) zoomVars[ '--clouansp-map-zoom-accent' ] = zoomAccent;
+	if ( zoomMain ) {
+		zoomVars[ '--clouansp-map-zoom-main' ] = zoomMain;
+	}
+	if ( zoomAccent ) {
+		zoomVars[ '--clouansp-map-zoom-accent' ] = zoomAccent;
+	}
 
 	return (
-		<div className="clouansp-map-editor" style={ zoomVars }>
+		<div className="clouansp-editor" style={ zoomVars }>
 			<EditorHeader
 				pageTitle={ pageTitle }
 				overviewUrl={ overviewUrl }
@@ -640,167 +671,180 @@ export default function MapEditorApp() {
 				onStatusChange={ ( s: PostStatus ) =>
 					setSettings( ( prev ) => ( { ...prev, status: s } ) )
 				}
+				saveState={ headerState(
+					isNew,
+					saves.state,
+					hasUnsavedSettings || isItemDirty
+				) }
 				isSaving={ isSaving }
 				onSave={ handleSave }
-				backLabel={ __( 'All Maps', 'clouds-and-spaceships' ) }
-				viewLabel={ __( 'View Map', 'clouds-and-spaceships' ) }
-				saveLabel={ __( 'Save Map', 'clouds-and-spaceships' ) }
+				backLabel={ __( 'All maps', 'clouds-and-spaceships' ) }
+				viewLabel={ __( 'View map', 'clouds-and-spaceships' ) }
+				saveLabel={ __( 'Save map', 'clouds-and-spaceships' ) }
 			/>
-			<div className="clouansp-map-editor__main">
-				<div className="clouansp-map-editor__body">
-					<TabBar
-						activeTab={ activeTab }
-						isMaster={ settings.isMaster }
-						onChange={ handleTabChange }
-					/>
-
-					<div className="clouansp-map-editor__content">
-						{ activeTab === 'settings' && (
-							<SettingsPanel
-								settings={ settings }
-								onChange={ setSettings }
-							/>
-						) }
-						{ activeTab === 'description' && (
-							<DescriptionPanel
-								value={ settings.description }
-								onChange={ ( html ) =>
-									setSettings( ( prev ) => ( {
-										...prev,
-										description: html,
-									} ) )
-								}
-								wpEditUrl={ wpEditUrl }
-								isSaving={ isSaving }
-								onEditInWordPress={ handleEditInWordPress }
-							/>
-						) }
-						{ activeTab === 'objects' && ! settings.isMaster && (
-							<ObjectsPanel
-								settings={ settings }
-								objects={ objectsList }
-								selectedObjectId={ selectedObjectId }
-								onSelect={ setSelectedObjectId }
-								onDeselect={ () => setSelectedObjectId( null ) }
-								onAdd={ handleObjectAdd }
-								onPositionUpdate={ handleObjectPositionUpdate }
-								onLocalUpdate={ handleObjectLocalUpdate }
-								onDuplicate={ handleObjectDuplicate }
-								onDelete={ handleObjectDeleteById }
-							/>
-						) }
-						{ activeTab === 'areas' && ! settings.isMaster && (
-							<AreasPanel
-								mapId={ mapId }
-								settings={ settings }
-								areas={ areasList }
-								selectedAreaId={ selectedAreaId }
-								onAreasLoaded={ setAreasList }
-								onSelect={ setSelectedAreaId }
-								onDeselect={ () => setSelectedAreaId( null ) }
-								onNodesUpdate={ handleAreaNodesUpdate }
-								onDuplicate={ handleAreaDuplicate }
-								onDelete={ handleAreaDeleteById }
-								focusedNodeIdx={ focusedAreaNodeIdx }
-								onNodeFocusChange={ setFocusedAreaNodeIdx }
-							/>
-						) }
-						{ activeTab === 'labels' && ! settings.isMaster && (
-							<LabelsPanel
-								settings={ settings }
-								labels={ labelsList }
-								selectedLabelId={ selectedLabelId }
-								onSelect={ setSelectedLabelId }
-								onDeselect={ () => setSelectedLabelId( null ) }
-								onAdd={ handleLabelAdd }
-								onGeometryUpdate={ handleLabelGeometryUpdate }
-								onLocalUpdate={ handleLabelLocalUpdate }
-								onDuplicate={ handleLabelDuplicate }
-								onDelete={ handleLabelDeleteById }
-							/>
-						) }
-						{ activeTab === 'hierarchy' && (
-							<HierarchyPanel
-								mapId={ mapId }
-								settings={ settings }
-								regions={ regionsList }
-								selectedRegionId={ selectedRegionId }
-								parentMaps={ initialParentMaps }
-								onRegionsLoaded={ setRegionsList }
-								onSelect={ setSelectedRegionId }
-								onDeselect={ () => setSelectedRegionId( null ) }
-								onNodesUpdate={ handleRegionNodesUpdate }
-								onDelete={ handleRegionDeleteById }
-							/>
-						) }
-						{ activeTab === 'preview' && (
-							<PreviewPanel
-								settings={ settings }
-								objects={ objectsList }
-								areas={ areasList }
-								labels={ labelsList }
-								viewUrl={ ! isNew && viewUrl ? viewUrl : '' }
-							/>
-						) }
-						{ activeTab === 'stories' && (
-							<div
-								id="clouansp-map-stories-panel"
-								data-map-id={ mapId }
-								data-overview-url={
-									window.clouanspMapEditor
-										.storiesOverviewUrl || ''
-								}
-							/>
-						) }
-					</div>
-				</div>
-				<ContextPanel
+			<div className="clouansp-editor__main">
+				<MapModeRail
 					activeTab={ activeTab }
-					selectedObject={ selectedObject }
-					selectedArea={ selectedArea }
-					selectedLabel={ selectedLabel }
-					selectedRegion={ selectedRegion }
-					onObjectSave={ handleObjectSave }
-					onObjectDelete={ () =>
-						handleObjectDeleteById( selectedObjectId! )
-					}
-					onObjectClose={ () => setSelectedObjectId( null ) }
-					onObjectDuplicate={ () =>
-						handleObjectDuplicate( selectedObjectId! )
-					}
-					onObjectLocalUpdate={ handleObjectLocalUpdate }
-					onLabelSave={ handleLabelSave }
-					onLabelDelete={ () =>
-						handleLabelDeleteById( selectedLabelId! )
-					}
-					onLabelClose={ () => setSelectedLabelId( null ) }
-					onLabelDuplicate={ () =>
-						handleLabelDuplicate( selectedLabelId! )
-					}
-					onLabelLocalUpdate={ handleLabelLocalUpdate }
-					onAreaSave={ handleAreaSave }
-					onAreaDelete={ () =>
-						handleAreaDeleteById( selectedAreaId! )
-					}
-					onAreaClose={ () => setSelectedAreaId( null ) }
-					onAreaDuplicate={ () =>
-						handleAreaDuplicate( selectedAreaId! )
-					}
-					onAreaLocalUpdate={ handleAreaLocalUpdate }
-					onAreaNodesUpdate={ handleAreaNodesUpdate }
-					focusedAreaNodeIdx={ focusedAreaNodeIdx }
-					onAreaNodeFocusChange={ setFocusedAreaNodeIdx }
-					onAreaShapeTypeChange={ handleAreaShapeTypeChange }
-					onRegionSave={ handleRegionSave }
-					onRegionShapeTypeChange={ handleRegionShapeTypeChange }
-					onRegionDelete={ () =>
-						handleRegionDeleteById( selectedRegionId! )
-					}
-					onRegionClose={ () => setSelectedRegionId( null ) }
-					onRegionLocalUpdate={ handleRegionLocalUpdate }
-					onRegionNodesUpdate={ handleRegionNodesUpdate }
+					isMaster={ settings.isMaster }
+					isNew={ isNew }
+					onChange={ handleTabChange }
 				/>
+
+				{ /* One mode at a time: each binds its canvas shortcuts to the
+				     whole page. */ }
+				<ModeContent key={ activeTab } mode={ activeTab }>
+					{ activeTab === 'settings' && (
+						<SettingsPanel
+							settings={ settings }
+							onChange={ setSettings }
+							isNew={ isNew }
+						/>
+					) }
+					{ activeTab === 'description' && (
+						<DescriptionPanel
+							value={ settings.description }
+							onChange={ ( html ) =>
+								setSettings( ( prev ) => ( {
+									...prev,
+									description: html,
+								} ) )
+							}
+							wpEditUrl={ wpEditUrl }
+							isSaving={ isSaving }
+							onEditInWordPress={ handleEditInWordPress }
+						/>
+					) }
+					{ activeTab === 'objects' && (
+						<ObjectsPanel
+							settings={ settings }
+							list={ objects }
+							loadState={ objectsState }
+							details={ objectForm }
+							others={ layersBeside( 'objects' ) }
+							onOpen={ ( id ) => openRow( objects, id ) }
+							onClose={ () => closeRow( objects ) }
+							onCreate={ ( payload ) =>
+								createRow( objects, OBJECTS, payload )
+							}
+							onMove={ ( id, position ) =>
+								movePoint( objects, OBJECTS, id, position )
+							}
+							onDuplicate={ duplicateObject }
+							onDelete={ ( id ) =>
+								deleteRow( objects, OBJECTS, id )
+							}
+						/>
+					) }
+					{ activeTab === 'areas' && (
+						<AreasPanel
+							settings={ settings }
+							list={ areas }
+							loadState={ areasState }
+							details={ areaForm }
+							others={ layersBeside( 'areas' ) }
+							onOpen={ ( id ) => openRow( areas, id ) }
+							onClose={ () => closeRow( areas ) }
+							onCreate={ ( payload ) =>
+								createRow( areas, AREAS, payload )
+							}
+							onNodesChange={ ( id, nodes ) =>
+								reshapeArea( id, { nodes } )
+							}
+							shiftNodes={ shiftNodes }
+							onDuplicate={ duplicateArea }
+							onDelete={ ( id ) => deleteRow( areas, AREAS, id ) }
+							focusedNodeIdx={ focusedNodeIdx }
+							onNodeFocusChange={ setFocusedNodeIdx }
+						/>
+					) }
+					{ activeTab === 'labels' && (
+						<LabelsPanel
+							settings={ settings }
+							list={ labels }
+							loadState={ labelsState }
+							details={ labelForm }
+							others={ layersBeside( 'labels' ) }
+							onOpen={ ( id ) => openRow( labels, id ) }
+							onClose={ () => closeRow( labels ) }
+							onCreate={ ( payload ) =>
+								createRow( labels, LABELS, payload )
+							}
+							onMove={ ( id, position ) =>
+								movePoint< MapLabel, LabelFormData >(
+									labels,
+									LABELS,
+									id,
+									position
+								)
+							}
+							onDuplicate={ duplicateLabel }
+							onDelete={ ( id ) =>
+								deleteRow( labels, LABELS, id )
+							}
+						/>
+					) }
+					{ activeTab === 'hierarchy' && (
+						<HierarchyPanel
+							mapId={ mapId }
+							settings={ settings }
+							list={ regions }
+							loadState={ regionsState }
+							details={ regionForm }
+							parentMaps={ initialParentMaps }
+							onOpen={ ( id ) => openRow( regions, id ) }
+							onClose={ () => closeRow( regions ) }
+							onLeaveItem={ leaveItem }
+							onNodesChange={ ( id, nodes ) =>
+								regions.preview( id, { nodes } )
+							}
+							onDelete={ ( id ) =>
+								deleteRow( regions, REGIONS, id )
+							}
+						/>
+					) }
+					{ activeTab === 'preview' && (
+						<PreviewPanel
+							mapId={ mapId }
+							settings={ settings }
+							layers={ layers }
+							saves={ saves }
+						/>
+					) }
+					{ activeTab === 'stories' && (
+						<div
+							id="clouansp-map-stories-panel"
+							className="clouansp-mode__slot"
+							data-map-id={ mapId }
+							data-overview-url={
+								window.clouanspMapEditor.storiesOverviewUrl ||
+								''
+							}
+						/>
+					) }
+				</ModeContent>
 			</div>
+
+			{ leaving && (
+				<UnsavedDialog
+					title={ leaving.title }
+					onSave={ async () => {
+						const isSaved = await openItem.current?.save();
+						setLeaving( null );
+						if ( isSaved ) {
+							openItem.current = null;
+							leaving.next();
+						}
+					} }
+					onDiscard={ () => {
+						openItem.current?.discard();
+						openItem.current = null;
+						setLeaving( null );
+						leaving.next();
+					} }
+					onCancel={ () => setLeaving( null ) }
+				/>
+			) }
+
 			<Notices />
 		</div>
 	);

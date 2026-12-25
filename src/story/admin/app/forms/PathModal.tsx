@@ -1,12 +1,13 @@
 import { useState } from '@wordpress/element';
-import { Button, Flex, Modal, TextControl } from '@wordpress/components';
+import { Button, TextControl } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
+import Dialog, { useDialogSave } from '../../../../shared/admin/Dialog';
 import MarkerControls from '../shared/MarkerControls';
 import type { StoryPath, PathFormData } from '../../../types';
 
 interface Props {
 	path: StoryPath | null; // null = new path
-	onSave: ( data: PathFormData ) => Promise< void >;
+	onSave: ( data: PathFormData ) => Promise< unknown >;
 	onClose: () => void;
 }
 
@@ -27,56 +28,57 @@ export default function PathModal( { path, onSave, onClose }: Props ) {
 	const [ form, setForm ] = useState< PathFormData >( () =>
 		buildInitial( path )
 	);
-	const [ saving, setSaving ] = useState( false );
-
-	function set< K extends keyof PathFormData >(
-		key: K,
-		value: PathFormData[ K ]
-	) {
-		setForm( ( p ) => ( { ...p, [ key ]: value } ) );
-	}
-
-	async function handleSave() {
-		setSaving( true );
-		await onSave( form );
-		setSaving( false );
-	}
+	const { busy, error, submit } = useDialogSave( onClose );
 
 	const isNew = path === null;
+	const saveLabel = isNew
+		? __( 'Add path', 'clouds-and-spaceships' )
+		: __( 'Save path', 'clouds-and-spaceships' );
 
 	return (
-		<Modal
+		<Dialog
 			title={
 				isNew
-					? __( 'Add Path', 'clouds-and-spaceships' )
-					: __( 'Edit Path', 'clouds-and-spaceships' )
+					? __( 'Add path', 'clouds-and-spaceships' )
+					: __( 'Edit path', 'clouds-and-spaceships' )
 			}
-			onRequestClose={ onClose }
-			size="medium"
+			onClose={ onClose }
+			error={ error }
+			footer={
+				<>
+					<Button variant="tertiary" onClick={ onClose }>
+						{ __( 'Cancel', 'clouds-and-spaceships' ) }
+					</Button>
+					<Button
+						variant="primary"
+						isBusy={ busy }
+						disabled={ busy || ! form.label.trim() }
+						onClick={ () => submit( () => onSave( form ) ) }
+					>
+						{ busy
+							? __( 'Saving…', 'clouds-and-spaceships' )
+							: saveLabel }
+					</Button>
+				</>
+			}
 		>
-			<div className="clouansp-modal-section">
-				<h3>{ __( 'Path Label', 'clouds-and-spaceships' ) }</h3>
+			<div className="clouansp-dialog__group">
 				<TextControl
 					__next40pxDefaultSize
-					label={ __( 'Label', 'clouds-and-spaceships' ) }
-					hideLabelFromVision
+					label={ __( 'Path name', 'clouds-and-spaceships' ) }
 					placeholder={ __(
 						'e.g. Main storyline',
 						'clouds-and-spaceships'
 					) }
 					value={ form.label }
-					onChange={ ( v ) => set( 'label', v ) }
+					onChange={ ( v ) =>
+						setForm( ( p ) => ( { ...p, label: v } ) )
+					}
 				/>
 			</div>
 
-			<div className="clouansp-modal-section">
-				<h3>{ __( 'Marker Settings', 'clouds-and-spaceships' ) }</h3>
-				<p className="description" style={ { marginBottom: 10 } }>
-					{ __(
-						'Path level node design settings. Priority: Individual node settings > Path node settings > Global node settings.',
-						'clouds-and-spaceships'
-					) }
-				</p>
+			<section className="clouansp-dialog__group">
+				<h2>{ __( 'Active marker', 'clouds-and-spaceships' ) }</h2>
 				<MarkerControls
 					allowInherit
 					markerType={ form.markerType }
@@ -90,25 +92,13 @@ export default function PathModal( { path, onSave, onClose }: Props ) {
 						setForm( ( p ) => ( { ...p, ...updates } ) )
 					}
 				/>
-			</div>
-
-			<Flex justify="flex-end" gap={ 2 } style={ { marginTop: 16 } }>
-				<Button variant="tertiary" onClick={ onClose }>
-					{ __( 'Cancel', 'clouds-and-spaceships' ) }
-				</Button>
-				<Button
-					variant="primary"
-					isBusy={ saving }
-					disabled={ saving || ! form.label.trim() }
-					onClick={ handleSave }
-				>
-					{ saving
-						? __( 'Saving…', 'clouds-and-spaceships' )
-						: isNew
-						? __( 'Add Path', 'clouds-and-spaceships' )
-						: __( 'Save Path', 'clouds-and-spaceships' ) }
-				</Button>
-			</Flex>
-		</Modal>
+				<p className="clouansp-help">
+					{ __(
+						'Order of priority: single node, then path, then story.',
+						'clouds-and-spaceships'
+					) }
+				</p>
+			</section>
+		</Dialog>
 	);
 }

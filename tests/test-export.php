@@ -105,7 +105,7 @@ class Test_Clouansp_Export extends Clouansp_Transfer_TestCase {
 
 		$this->assertEqualSets([$this->ids['wiki_parent'], $this->ids['glossary']], $wiki['refs']['posts']);
 		$this->assertSame([$this->ids['image']], $wiki['refs']['media']);
-		$this->assertSame(['category' => [['slug' => 'lore', 'name' => 'lore', 'parent' => '']]], $wiki['terms']);
+		$this->assertSame(['category' => [['slug' => 'lore', 'name' => 'lore', 'parent' => '', 'ancestors' => []]]], $wiki['terms']);
 	}
 
 	public function test_posts_outside_cns_are_indexed_by_slug_without_a_uuid(): void {

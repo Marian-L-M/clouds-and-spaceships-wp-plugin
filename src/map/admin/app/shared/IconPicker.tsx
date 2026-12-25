@@ -8,10 +8,14 @@ interface Props {
 	onSelect: ( id: number ) => void;
 }
 
-export default function IconPicker( { icons, selectedIconId, onSelect }: Props ) {
+export default function IconPicker( {
+	icons,
+	selectedIconId,
+	onSelect,
+}: Props ) {
 	if ( ! icons || ! icons.length ) {
 		return (
-			<p className="description">
+			<p className="clouansp-help">
 				{ __( 'No icons yet.', 'clouds-and-spaceships' ) }{ ' ' }
 				<ExternalLink href={ window.clouanspMapSuite.iconsUrl }>
 					{ __( 'Add icons', 'clouds-and-spaceships' ) }
