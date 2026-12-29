@@ -26,7 +26,7 @@ class Test_Clouansp_Round_Trip extends Clouansp_Transfer_TestCase {
 		}
 
 		$files = $this->package()['files'];
-		$rows  = ['media' => array_values($files['index.json']['media'])];
+		$rows  = ['media' => array_values($files['index.json']['media']), 'variable' => $files['variable.json']];
 		foreach (array_keys(CLOUANSP_TRANSFER_POST_TYPES) as $type) {
 			$this->assertCount(10, $files["{$type}.json"], $type);
 			foreach ($files["{$type}.json"] as $item) {
@@ -95,7 +95,7 @@ class Test_Clouansp_Round_Trip extends Clouansp_Transfer_TestCase {
 		$this->assertSame([], $report['failures']);
 		$this->assertSame(0, $report['unresolved']);
 		$this->assertSame(0, $report['mediaMissing']);
-		$this->assertSame(50, $report['created']);
+		$this->assertSame(60, $report['created']);
 		$this->assertSame(30, $report['mediaImported']);
 		$this->assertSame($before, $this->comparable($this->package()));
 	}
@@ -106,7 +106,7 @@ class Test_Clouansp_Round_Trip extends Clouansp_Transfer_TestCase {
 		$report = $this->import($this->export());
 
 		$this->assertSame([], $report['failures']);
-		$this->assertSame([0, 50, 0], [$report['created'], $report['updated'], $report['mediaImported']]);
+		$this->assertSame([0, 60, 0], [$report['created'], $report['updated'], $report['mediaImported']]);
 		$this->assertSame($before, $this->comparable($this->package()));
 	}
 
@@ -122,6 +122,9 @@ class Test_Clouansp_Round_Trip extends Clouansp_Transfer_TestCase {
 		$this->assertStringContainsString('clouansp-story-canvas', $article);
 		$this->assertStringContainsString('clouansp-infobox__title', $article);
 		$this->assertStringContainsString('The unbroken layer of clouds below the Sky Realms.', $article);
+		$this->assertStringContainsString('>3rd of Frostmoon, 731</span>, Cinder Reach', $article, 'Data variable in the text.');
+		$this->assertStringContainsString('<dt>Founded</dt><dd><span><span class="clouansp-variable"', $article);
+		$this->assertStringNotContainsString('>old</span>', $article, 'Neither the infobox row nor the map shows the saved value.');
 		$this->assertStringContainsString('built on seven tethered islands', $article, 'Object infobox of a public article.');
 		// The ninth article is private, the tenth a draft; both are connected to objects of this map.
 		$this->assertStringNotContainsString('feared by every pilot', $article);
@@ -188,6 +191,7 @@ class Test_Clouansp_Round_Trip extends Clouansp_Transfer_TestCase {
 				$result[$type][$item['uid']] = $item;
 			}
 		}
+		$result['variable'] = array_column($files['variable.json'], null, 'uid');
 		$result['media'] = array_column($files['index.json']['media'], null, 'uid');
 		$result['posts'] = array_column($files['index.json']['posts'], null, 'uid');
 		foreach ($result as &$entries) {

@@ -84,6 +84,20 @@ class Clouansp_Sample_Content {
 		['The rider who listened', 'How the first wind herd was found.'],
 	];
 
+	/** Name, type, value or formula, category, description and further fields. */
+	private const VARIABLES = [
+		['Current year', 'number', '745', 'Dates', 'The year most articles are written from.', []],
+		['Founding of Aerilon', 'number', '412', 'Dates', 'First tether.', []],
+		['Coronation day', 'text', '3rd of Frostmoon, 731', 'Dates', 'Queen Ysolde.', []],
+		['Population of the capital', 'number', '184200', 'Numbers', 'Seven islands together.', ['thousands' => true]],
+		['Number of islands', 'number', '7', 'Numbers', 'Only the tethered ones.', []],
+		['Ruler of the realms', 'text', 'Queen Ysolde <the Second> & council', 'People', 'Full title.', []],
+		['Height of the tower', 'number', '1284.5', 'Numbers', 'In fathoms.', []],
+		['Age of the capital', 'calculated', 'current_year - founding_of_aerilon', 'Dates', 'Changes with the current year.', []],
+		['People per island', 'calculated', 'population_of_the_capital / number_of_islands', 'Numbers', 'Rounded.', ['decimals' => 1, 'thousands' => true]],
+		['Years to the jubilee', 'calculated', '100 - (current_year - founding_of_aerilon) % 100', '', 'Every hundred years.', []],
+	];
+
 	/** Name and drawing of each icon, on a 24 × 24 grid. */
 	private const ICONS = [
 		['Tower', '<path d="M7 22V9h10v13zM6 3h3v2h2V3h2v2h2V3h3v5H6z"/>'],
@@ -123,9 +137,10 @@ class Clouansp_Sample_Content {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
-		$this->ids = array_fill_keys(['image', 'map_image', 'icon', 'glossary', 'wiki', 'substory', 'map', 'object', 'area', 'label', 'region', 'story', 'path', 'node', 'edge'], []);
+		$this->ids = array_fill_keys(['image', 'map_image', 'icon', 'variable', 'glossary', 'wiki', 'substory', 'map', 'object', 'area', 'label', 'region', 'story', 'path', 'node', 'edge'], []);
 
 		$this->create_media();
+		$this->create_variables();
 		$this->create_terms();
 		$this->create_articles();
 		$this->create_substories();
@@ -240,6 +255,28 @@ class Clouansp_Sample_Content {
 		}
 	}
 
+	private function create_variables(): void {
+		foreach (self::VARIABLES as [$label, $type, $value, $category, $description, $more]) {
+			$id = clouansp_variables_save([
+				'label'       => $label,
+				'type'        => $type,
+				'value'       => $value,
+				'formula'     => $value,
+				'category'    => $category,
+				'description' => $description,
+			] + $more);
+			if (is_wp_error($id)) {
+				throw new RuntimeException("{$label}: " . $id->get_error_message());
+			}
+			$this->ids['variable'][] = $id;
+		}
+	}
+
+	/** A variable as the editor inserts it, with a value that is out of date. */
+	private function variable(int $i): string {
+		return '<span class="clouansp-variable" data-clouansp-variable="' . clouansp_variables_get($this->ids['variable'][$i])['uid'] . '">old</span>';
+	}
+
 	private function create_articles(): void {
 		$places = $this->term('category', 'Places');
 		foreach (self::PLACES as $i => [$name, $excerpt]) {
@@ -257,7 +294,7 @@ class Clouansp_Sample_Content {
 	private function write_articles(): void {
 		foreach (self::PLACES as $i => [$name, , $text]) {
 			$term    = $this->ids['glossary'][$i];
-			$content = self::paragraph(sprintf('%s lies on the <a class="clouansp-glossary-term" href="%s" data-glossary-id="%d">%s</a>. %s', $name, esc_url(get_permalink($term)), $term, strtolower(self::TERMS[$i][0]), $text))
+			$content = self::paragraph(sprintf('In the year ' . $this->variable($i) . ', %s lies on the <a class="clouansp-glossary-term" href="%s" data-glossary-id="%d">%s</a>. %s', $name, esc_url(get_permalink($term)), $term, strtolower(self::TERMS[$i][0]), $text))
 				. $this->infobox($i, $name)
 				. self::block('core/heading', [], '<h2 class="wp-block-heading">On the map</h2>')
 				. self::block('clouansp-map-suite/map', ['mapId' => $this->ids['map'][$i]])
@@ -354,12 +391,14 @@ class Clouansp_Sample_Content {
 	private function infobox_row(int $i, string $mode): string {
 		$items = $mode === 'table'
 			? [['Ruler', self::at(['Queen Ysolde', 'A council of nine', 'Nobody'], $i)], ['Population', number_format(($i + 1) * 4200)]]
-			: [['Founded', (string) (412 + $i * 37)], ['Climate', self::at(['Windy', 'Mild', 'Ashen'], $i)]];
+			: [['Founded', $this->variable($i)], ['Climate', self::at(['Windy', 'Mild', 'Ashen'], $i)]];
 
 		$attributes = [];
 		$html       = '';
 		foreach ($items as $order => [$name, $value]) {
-			$attributes[] = ['id' => "{$mode}-{$order}", 'dt' => $name, 'ddText' => $value, 'linkUrl' => 'https://example.org/', 'linkText' => 'Source', 'linkNewTab' => true, 'order' => $order];
+			$markup       = $value !== wp_strip_all_tags($value) ? ['ddHtml' => $value] : [];
+			$attributes[] = $markup + ['id' => "{$mode}-{$order}", 'dt' => $name, 'ddText' => wp_strip_all_tags($value), 'linkUrl' => 'https://example.org/', 'linkText' => 'Source', 'linkNewTab' => true, 'order' => $order];
+			$value        = $markup ? "<span>{$value}</span>" : $value;
 			$value       .= '<div> <a href="https://example.org/" target="_blank" rel="noreferrer">Source</a></div>';
 			$html        .= $mode === 'table'
 				? "<tr><th scope=\"row\">{$name}</th><td>{$value}</td></tr>"

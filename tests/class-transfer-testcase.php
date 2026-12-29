@@ -214,6 +214,8 @@ abstract class Clouansp_Transfer_TestCase extends WP_UnitTestCase {
 		foreach (get_posts(['post_type' => 'attachment', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids']) as $id) {
 			wp_delete_attachment($id, true);
 		}
+		$GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->prefix}clouansp_variables");
+		wp_cache_set_last_changed(CLOUANSP_VARIABLES_CACHE);
 	}
 
 	protected function find(string $post_type, string $title): int {

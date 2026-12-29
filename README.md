@@ -55,15 +55,17 @@ includes/
                                filters, paging
   archive.php                  story + wiki archives: on/off, slug, rewrite flush
   cache.php                    render-row cache for the map and story tables
-  capabilities.php             clouansp_manage_maps / clouansp_manage_stories
+  capabilities.php             clouansp_manage_maps / _stories / _variables
   uid.php                      content UUIDs, which the import matches posts by
   map-template.php             single-clouansp_map + single-clouansp_story block templates
   info/                        the Info tab
   wiki/                        settings, wiki CPT, glossary, the Wiki + Glossary tabs
   map/                         map CPT, tables, public map-data API, admin + REST
   story/                       story CPTs, tables, serializers, admin + REST
+  variables/                   data variables: table, formulas, output, the Variables tab
   transfer/                    export, import, and references the import could not match
-assets/css/                    frontend stylesheets (wiki layout, glossary terms)
+assets/css/                    frontend stylesheets (wiki layout, glossary terms) and the
+                               editor style of data variables
 templates/                     block template layouts for map/story and wiki
 src/
   blocks/                      all eight blocks (flat — required by --blocks-manifest)
@@ -74,10 +76,12 @@ src/
   admin-settings/              the CNS settings screen bundle (layout, menus, settings
                                forms, data-confirm prompts, data-autosubmit selects)
   formats/glossary/            glossary inline rich-text format
+  formats/variable/            data variable inline rich-text format
 ```
 
 Settings tabs register through the `clouansp_admin_tabs` filter and currently are,
-in order: Info, Wiki, Glossary, Maps, Icons, Stories, Substories, Import / Export.
+in order: Info, Wiki, Glossary, Variables, Maps, Icons, Stories, Substories,
+Import / Export.
 Info comes first, so the top-level CNS menu entry opens it. A tab can name a
 Dashicon in the optional `icon` key; without one it shows its label only.
 
@@ -274,6 +278,43 @@ finds there and the browser decodes them, which would turn a harmless
 
 ---
 
+## Data variables
+
+A variable is a text, a number or a calculation that authors insert into articles
+and infobox rows. It is changed under CNS → Data variables, and every article then
+shows the new value. All variables live in one table, `clouansp_variables`.
+
+In the content a variable is a span:
+
+```html
+<span class="clouansp-variable" data-clouansp-variable="UUID">1342</span>
+```
+
+-   **The UUID counts, the text is a copy** from the moment it was inserted. Every
+    page view puts in the current value. If the variable is gone, the copy stays, so
+    deleting one never leaves a hole in a sentence. The editor shows the copy too.
+-   **Output goes through `clouansp_variables_render()`.** It runs on `the_content`.
+    Infoboxes on maps and stories do not pass that filter, so
+    `clouansp_map_suite_extract_infoboxes()` calls it. A new place that prints
+    blocks without `the_content` has to do the same.
+-   **Cost:** content without variables runs no query. Other content runs one for all
+    its variables together, or none with a persistent object cache.
+-   **Calculations** use `+ - * / %` and parentheses; `%` is the remainder. They may
+    use number variables, not other calculations, so there can be no loops. The
+    result is stored and only worked out again when a number or the formula changes.
+    Formulas are stored with UUIDs and shown with keys, so a key can be changed.
+    `formula.php` reads them itself, there is no `eval()`.
+-   **A number that a calculation uses** cannot be deleted or change its type.
+-   **Only text and infobox rows take variables**, not titles, map labels or node
+    titles.
+-   **Infobox rows:** a row with variables has its markup in `ddHtml`, next to the
+    plain text in `ddText`. A row without them is saved as it always was, which is
+    why the block needed no deprecation.
+-   **Permissions:** `clouansp_manage_variables` (administrators and editors) to
+    create, change and delete. `edit_posts` is enough to search and insert.
+
+---
+
 ## Import and export
 
 The package is described at the top of `includes/transfer/export.php`, the steps
@@ -295,6 +336,9 @@ of an import at the top of `import.php`. What to know before changing either:
 -   **Features that are switched off:** without their post types, imported wikis or
     glossary terms stay hidden and lose their categories. The review screen says
     so before the import (`clouansp_transfer_feature_warnings()`).
+-   **Data variables are no posts.** They have their own code in
+    `transfer/variables.php`, but are matched by UUID as well. Articles need no
+    change after an import, because they hold the UUID.
 -   **Settings are not exported.**
 
 `test-round-trip.php` exports the sample content, imports it and compares the
@@ -329,7 +373,8 @@ The plugin is self-contained and makes no assumptions about the active theme.
 ## Uninstall
 
 `uninstall.php` always drops the seven `clouansp_map_*` / `clouansp_story_*` tables and
-deletes every option. On top of that:
+`clouansp_variables`, and deletes every option. Kept articles go on showing the text
+their variables were last saved with. On top of that:
 
 | Post type           | Deleted                                                  |
 | ------------------- | -------------------------------------------------------- |
@@ -409,6 +454,7 @@ The PHPUnit suite is in `tests/`:
 | `test-round-trip.php`                                                          | the sample content, exported and imported again            |
 | `test-visibility.php`                                                          | what maps and stories reveal to whom                       |
 | `test-texts.php`                                                               | texts with `<` and `&` on pages and in the editors         |
+| `test-variables.php`                                                           | data variables: saving, formulas, output, permissions      |
 | `test-wiki-settings.php`                                                       | saving the Wiki and Glossary tabs, also for the first time |
 | `test-admin-lists.php`                                                         | sorting and filters of the admin lists                     |
 | `test-story-map.php`, `test-map-preview.php`, `test-map-hierarchy.php`         | what the editors get from the server                       |
@@ -433,7 +479,8 @@ are development files: `files[]` in package.json leaves them out of
 
 `tests/class-sample-content.php` creates ten complete entries of every type:
 wiki articles, glossary terms, maps, stories, substories and icons, plus ten
-objects, areas, labels and regions and more than ten nodes, paths and lines.
+objects, areas, labels and regions, more than ten nodes, paths and lines, and ten
+data variables.
 Every field is filled, every choice of a setting is used at least once, and the
 entries link to each other. The ninth entry of a type is private and the tenth
 is a draft.

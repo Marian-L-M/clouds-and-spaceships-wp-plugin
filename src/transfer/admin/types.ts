@@ -1,9 +1,12 @@
+/** A post ID, or the UUID of a data variable. */
+export type ItemId = number | string;
+
 export type ExportItem = {
-	id: number;
+	id: ItemId;
 	title: string;
 	status: string;
-	/** IDs of the posts this item references. */
-	deps: number[];
+	/** IDs of the posts and data variables this item references. */
+	deps: ItemId[];
 };
 
 export type ExportType = {
@@ -27,7 +30,7 @@ export type ExportItemsResponse = {
 };
 
 /** Selected IDs per type key. */
-export type Selection = Record< string, Set< number > >;
+export type Selection = Record< string, Set< ItemId > >;
 
 export type TargetPost = {
 	id: number;

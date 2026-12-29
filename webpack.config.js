@@ -25,6 +25,7 @@ const withEntries = {
 			'story-admin/index': './src/story/admin/index.tsx',
 			'map-panel/index': './src/map-panel/index.tsx',
 			'formats/glossary': './src/formats/glossary/index.js',
+			'formats/variable': './src/formats/variable/index.js',
 			'transfer-admin/index': './src/transfer/admin/index.tsx',
 		};
 	},

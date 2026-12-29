@@ -13,7 +13,7 @@ class Test_Clouansp_Export extends Clouansp_Transfer_TestCase {
 		$files = clouansp_transfer_build_package($this->select_all())['files'];
 
 		$this->assertEqualSets(
-			['manifest.json', 'index.json', 'wiki.json', 'glossary.json', 'substory.json', 'map.json', 'story.json', 'icon.json'],
+			['manifest.json', 'index.json', 'wiki.json', 'glossary.json', 'substory.json', 'map.json', 'story.json', 'icon.json', 'variable.json'],
 			array_keys($files)
 		);
 		$this->assertSame(CLOUANSP_TRANSFER_FORMAT, $files['manifest.json']['format']);

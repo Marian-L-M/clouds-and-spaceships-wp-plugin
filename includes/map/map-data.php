@@ -97,7 +97,7 @@ function clouansp_map_suite_extract_infoboxes(WP_Post $post): array {
 	$walk  = static function (array $blocks) use (&$walk, &$found): void {
 		foreach ($blocks as $block) {
 			if (($block['blockName'] ?? '') === 'clouansp-wiki-suite/infobox') {
-				$html = render_block($block);
+				$html = clouansp_variables_render(render_block($block));
 				if (trim(wp_strip_all_tags($html)) !== '') {
 					$found[] = $html;
 				}

@@ -274,8 +274,10 @@ function clouansp_admin_render_warning(string $text): void
  * The last row of a settings form. Without JavaScript it is a plain submit
  * button. The script fills in the status and shows "Discard" once something
  * changed.
+ *
+ * @param string $label Translated label of the button, "Save settings" if empty.
  */
-function clouansp_admin_render_save_bar(): void
+function clouansp_admin_render_save_bar(string $label = ''): void
 {
 	?>
 	<div class="clouansp-save-bar">
@@ -287,7 +289,7 @@ function clouansp_admin_render_save_bar(): void
 		<button type="button" class="button clouansp-button--quiet clouansp-save-bar__discard" hidden>
 			<?php esc_html_e('Discard', 'clouds-and-spaceships'); ?>
 		</button>
-		<?php submit_button(__('Save settings', 'clouds-and-spaceships'), 'primary', 'submit', false); ?>
+		<?php submit_button($label ?: __('Save settings', 'clouds-and-spaceships'), 'primary', 'submit', false); ?>
 	</div>
 	<?php
 }

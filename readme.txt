@@ -34,6 +34,16 @@ Wiki articles nest inside one another, so a child article's URL carries its pare
 * **Wiki Card** and **Wiki Contents** render a responsive card grid, filled by hand or automatically from your newest articles.
 * An optional glossary (off by default) adds inline terms with hover definitions, plus a **Glossary Index** block that lists every entry grouped alphabetically or by category, with its own heading and entry colors, sizes and column count. Definitions and links are resolved when the page renders, so they never go stale.
 
+**Data variables**
+
+Keep dates, numbers and names that appear in many articles in one place. Change a value once, and every article shows the new one.
+
+* A variable is a text, a number or a calculation. Texts can hold the dates of your own calendar.
+* Calculations use your number variables with + - * / and % (remainder), for example the age of a character from the current year and the year of birth.
+* Insert variables into your text and into infobox rows with the "Data variable" button in the editor toolbar.
+* Categories, descriptions your visitors never see, search and filters keep long lists manageable.
+* Administrators and editors manage the variables. Everyone who can write articles can insert them.
+
 **Stories**
 
 A canvas editor for branching stories laid over one of your maps.
@@ -47,7 +57,7 @@ A canvas editor for branching stories laid over one of your maps.
 
 Save your world as one zip file and bring it to another WordPress site that uses this plugin.
 
-* Pick what goes into the file: wiki articles, glossary terms, maps, stories, substories and icons. The images they use come along.
+* Pick what goes into the file: wiki articles, glossary terms, data variables, maps, stories, substories and icons. The images they use come along.
 * The export tells you when something you picked needs an entry you did not pick, such as the map of a story.
 * Before anything changes, the import shows what it will create and what it will update. Importing the same world again updates your entries instead of duplicating them.
 * Links to content the other site does not have can be reconnected by hand, during the import or later.
@@ -66,7 +76,7 @@ To build it yourself, install Node.js (20.19 or later) and run `npm ci` followed
 
 1. Upload the plugin folder to `/wp-content/plugins/`, or install it from the Plugins screen.
 2. Activate it through the Plugins screen.
-3. Configure everything under the **CNS** menu: Info, Wiki, Glossary, Maps, Icons, Stories, Substories and Import / Export.
+3. Configure everything under the **CNS** menu: Info, Wiki, Glossary, Data variables, Maps, Icons, Stories, Substories and Import / Export.
 
 == Frequently Asked Questions ==
 
@@ -77,6 +87,14 @@ You can ignore any of them — nothing appears on your site until you create a m
 = Does a story need a map? =
 
 Not strictly — a story without a linked map still renders, just with nothing behind its nodes and paths. Linking a map is the point of the feature, though: the map supplies the backdrop the story is laid over, and the story block then draws that map's areas, objects and labels underneath its own elements. While the map is a draft or private, your visitors see the story without it.
+
+= What happens to an article when I delete a data variable? =
+
+It keeps the value it was last saved with, as normal text. Before you delete a variable, the plugin lists the articles that use it. A number that a calculation uses can only be deleted once the calculation no longer needs it.
+
+= Why does an article still show the old value of a data variable? =
+
+A page cache can keep showing the stored copy of a page until it expires or you clear it. In the editor you always see the value from when you inserted the variable; your visitors see the current one.
 
 = Can my theme override the templates? =
 
@@ -98,6 +116,8 @@ Deleting the plugin runs its uninstaller; deactivating it does not.
 
 **Substories, wiki articles and glossary entries are kept unless you opt in.** These are articles in their own right, so each has a "Danger zone" setting, off by default, that deletes them. Left alone, their text stays in your database and comes back if you reinstall the plugin.
 
+**Data variables are always deleted.** Articles you keep still show the values they were last saved with, as normal text.
+
 The plugin's settings are always removed. If you intend to come back, back up first — or just deactivate instead of deleting, which touches nothing.
 
 == Screenshots ==
@@ -111,7 +131,8 @@ The plugin's settings are always removed. If you intend to come back, back up fi
 == Changelog ==
 
 = 2.0.0 =
-* New: Import / Export. Save wiki articles, glossary terms, maps, stories, substories and icons as one file, with their images, and import them on another site.
+* New: data variables. Keep dates, numbers and names in one place, calculate with them, and use them in articles and infobox rows.
+* New: Import / Export. Save wiki articles, glossary terms, data variables, maps, stories, substories and icons as one file, with their images, and import them on another site.
 * New design for all CNS screens and for the map and story editors, which adapts to narrow windows and small screens.
 * Lists of maps, stories and substories can be sorted and filtered.
 * Map editor: the other layers can stay visible while you edit one, and the preview opens infoboxes.

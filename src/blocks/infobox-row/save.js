@@ -1,4 +1,15 @@
-import { useBlockProps } from '@wordpress/block-editor';
+import { RichText, useBlockProps } from '@wordpress/block-editor';
+
+// Text with data variables is HTML, see text.js. Any other text is saved the way
+// it always was, so rows from before stay valid. The span keeps text and
+// variables together, because the `<dd>` is a flex container.
+function renderText( item ) {
+	return item.ddHtml ? (
+		<RichText.Content tagName="span" value={ item.ddHtml } />
+	) : (
+		item.ddText
+	);
+}
 
 function renderLink( item ) {
 	if ( ! item.linkUrl ) return null;
@@ -31,7 +42,7 @@ export default function save( { attributes } ) {
 				<div key={ item.id } className="clouansp-infobox-row__item">
 					<dt>{ item.dt }</dt>
 					<dd>
-						{ item.ddText }
+						{ renderText( item ) }
 						{ renderLink( item ) }
 					</dd>
 				</div>
@@ -46,7 +57,7 @@ export default function save( { attributes } ) {
 					<tr key={ item.id }>
 						<th scope="row">{ item.dt }</th>
 						<td>
-							{ item.ddText }
+							{ renderText( item ) }
 							{ renderLink( item ) }
 						</td>
 					</tr>

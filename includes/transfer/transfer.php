@@ -29,6 +29,7 @@ const CLOUANSP_TRANSFER_POST_TYPES = [
 /** Post statuses that are offered for export. Trash is left behind. */
 const CLOUANSP_TRANSFER_STATUSES = ['publish', 'future', 'draft', 'pending', 'private'];
 
+require_once CLOUANSP_DIR . 'includes/transfer/variables.php';
 require_once CLOUANSP_DIR . 'includes/transfer/export.php';
 require_once CLOUANSP_DIR . 'includes/transfer/import.php';
 require_once CLOUANSP_DIR . 'includes/transfer/unresolved.php';
@@ -54,7 +55,7 @@ function clouansp_transfer_render_tab(): void {
 			<div>
 				<h1><?php esc_html_e('Import / Export', 'clouds-and-spaceships'); ?></h1>
 				<p class="clouansp-settings-page__intro">
-					<?php esc_html_e('Move wikis, glossary terms, maps, stories and icons between sites. Settings are never included.', 'clouds-and-spaceships'); ?>
+					<?php esc_html_e('Move wikis, glossary terms, data variables, maps, stories and icons between sites. Settings are never included.', 'clouds-and-spaceships'); ?>
 				</p>
 			</div>
 		</div>
@@ -131,7 +132,7 @@ function clouansp_transfer_rest_export_items(): WP_REST_Response {
 			clouansp_transfer_export_item($post, $refs);
 			unset($refs['posts'][$post->ID]);
 
-			$item_deps = array_keys($refs['posts']);
+			$item_deps = array_merge(array_keys($refs['posts']), array_keys($refs['variables'] ?? []));
 			$deps     += array_fill_keys($item_deps, true);
 			$items[]   = [
 				'id'     => $post->ID,
@@ -168,12 +169,31 @@ function clouansp_transfer_rest_export_items(): WP_REST_Response {
 		], $icons),
 	];
 
+	$variables = clouansp_transfer_variable_choices();
+	$types[]   = [
+		'key'   => 'variable',
+		'label' => __('Data variables', 'clouds-and-spaceships'),
+		'items' => $variables,
+	];
+	$deps += array_fill_keys(array_merge(...array_column($variables, 'deps')), true);
+	$names = array_column($variables, 'title', 'id');
+
 	// What each dependency is, for the "also needed" list. Posts outside CNS
 	// cannot be exported and are reported as external.
 	$type_keys = array_flip(CLOUANSP_TRANSFER_POST_TYPES);
 	$posts     = [];
 	foreach (array_keys($deps) as $post_id) {
-		$post = get_post($post_id);
+		if (isset($names[$post_id])) {
+			$posts[$post_id] = [
+				'title'     => $names[$post_id],
+				'typeKey'   => 'variable',
+				'typeLabel' => __('Data variable', 'clouds-and-spaceships'),
+				'trashed'   => false,
+			];
+			continue;
+		}
+		// A UUID that is left belongs to a deleted variable.
+		$post = is_int($post_id) ? get_post($post_id) : null;
 		$posts[$post_id] = $post ? [
 			'title'     => $post->post_title ?: __('(no title)', 'clouds-and-spaceships'),
 			'typeKey'   => $type_keys[$post->post_type] ?? null,

@@ -4,9 +4,9 @@
  * Runs when the plugin is deleted from the WordPress admin.
  *
  * Always removes:
- *  - Custom DB tables (clouansp_map_* and clouansp_story_*)
+ *  - Custom DB tables (clouansp_map_*, clouansp_story_* and clouansp_variables)
  *  - Plugin options and render-cache transients
- *  - The clouansp_manage_maps / clouansp_manage_stories capabilities from all roles
+ *  - The clouansp_manage_* capabilities from all roles
  *
  * Conditionally removes (each requires opt-in via its Danger Zone setting):
  *  - All maps
@@ -19,6 +19,7 @@
  * still leaves all of the user's content in place.
  *
  * Deliberately kept:
+ *  - Data variables in posts that survive, as the text they were last saved with
  *  - The _clouansp_uid meta on posts that survive, so reinstalling and
  *    re-importing an export updates them instead of creating duplicates
  */
@@ -46,6 +47,7 @@ $clouansp_tables = [
 	$wpdb->prefix . 'clouansp_story_edges',
 	$wpdb->prefix . 'clouansp_story_nodes',
 	$wpdb->prefix . 'clouansp_story_paths',
+	$wpdb->prefix . 'clouansp_variables',
 ];
 
 foreach ($clouansp_tables as $clouansp_table) {

@@ -1246,6 +1246,11 @@ html:has(.clouansp-save-bar.is-unsaved) {
 		}
 	}
 
+	// The first cell of a row has its own padding.
+	.clouansp-sort:first-child a {
+		padding-inline-start: 0;
+	}
+
 	.clouansp-sort[aria-sort] a {
 		color: $color-text;
 	}
@@ -1314,6 +1319,53 @@ html:has(.clouansp-save-bar.is-unsaved) {
 
 .clouansp-text-muted {
 	color: $color-text-muted;
+}
+
+// ── Data variables ───────────────────────────────────────────────────────────
+
+.clouansp-variable-key {
+	margin-inline-start: $space-02;
+	font-size: 12px;
+	font-weight: 400;
+	color: $color-text-muted;
+}
+
+.clouansp-settings-page .clouansp-variable-description {
+	margin: $space-02 0 0;
+	font-size: 12px;
+	font-weight: 400;
+	color: $color-text-muted;
+}
+
+.clouansp-variable-usage li {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: $space-05;
+}
+
+// The form shows what the chosen type has. It needs no script for that.
+.clouansp-variable-form {
+
+	&:has([value="calculated"]:checked) &__value,
+	&:not(:has([value="calculated"]:checked)) &__formula,
+	&:has([value="text"]:checked) &__number {
+		display: none;
+	}
+
+	&__types {
+		display: flex;
+		flex-wrap: wrap;
+		gap: $space-07;
+	}
+
+	&__keys {
+		margin-block-start: $space-05;
+
+		ul {
+			max-height: 200px;
+			overflow-y: auto;
+		}
+	}
 }
 
 // ── Sorting and filters in the table head ────────────────────────────────────

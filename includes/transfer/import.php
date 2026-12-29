@@ -39,7 +39,7 @@ const CLOUANSP_TRANSFER_REST_STATUSES = ['publish', 'draft', 'private'];
  * Reads and validates a package. Malformed items are dropped; a file that is
  * not a package, or comes from a newer format, is an error.
  *
- * @return array{path: string, manifest: array, posts: array<int, array>, media: array<int, array>, items: array<string, array[]>, icons: int[]}|WP_Error
+ * @return array{path: string, manifest: array, posts: array<int, array>, media: array<int, array>, items: array<string, array[]>, icons: int[], variables: array[], variable_index: array}|WP_Error
  */
 function clouansp_transfer_read_package(string $path): array|WP_Error {
 	if (! class_exists('ZipArchive')) {
@@ -71,6 +71,8 @@ function clouansp_transfer_read_package(string $path): array|WP_Error {
 		));
 	}
 	$icons = array_values(array_filter(array_map('absint', array_filter($read('icon.json') ?? [], 'is_scalar'))));
+	// Files from before there were data variables do not have it.
+	$variables = clouansp_transfer_valid_variables($read('variable.json') ?? []);
 
 	$zip->close();
 
@@ -92,6 +94,8 @@ function clouansp_transfer_read_package(string $path): array|WP_Error {
 		'media'    => clouansp_transfer_int_keyed($index['media'] ?? []),
 		'items'    => $items,
 		'icons'    => $icons,
+		'variables'      => $variables,
+		'variable_index' => (array) ($index['variables'] ?? []),
 	];
 }
 
@@ -157,6 +161,8 @@ function clouansp_transfer_analyse(array $package): array {
 		}
 	}
 
+	$items = array_merge($items, clouansp_transfer_analyse_variables($package));
+
 	$references = [];
 	foreach ($needed_by as $source_id => $titles) {
 		$entry  = $package['posts'][$source_id] ?? ['missing' => true];
@@ -190,7 +196,7 @@ function clouansp_transfer_analyse(array $package): array {
 			'sourceUrl'     => clouansp_transfer_str($package['manifest'], 'source_url'),
 			'exportedAt'    => clouansp_transfer_str($package['manifest'], 'exported_at'),
 		],
-		'warnings'   => array_merge(clouansp_transfer_version_warnings($package['manifest']), clouansp_transfer_feature_warnings($package)),
+		'warnings'   => array_merge(clouansp_transfer_version_warnings($package['manifest']), clouansp_transfer_feature_warnings($package), clouansp_transfer_variable_warnings($package)),
 		'items'      => $items,
 		'icons'      => count($package['icons']),
 		'references' => $references,
@@ -365,6 +371,8 @@ function clouansp_transfer_run(array $package, array $resolutions): array {
 	foreach ($package['media'] as $source_id => $entry) {
 		$ctx['media'][$source_id] = clouansp_transfer_import_media($entry, $ctx);
 	}
+
+	clouansp_transfer_import_variables($ctx);
 
 	// Pass 1 creates or updates every post, so that pass 2 can map any
 	// reference between items regardless of their order in the package.

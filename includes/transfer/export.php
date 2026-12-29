@@ -11,6 +11,7 @@ defined('ABSPATH') || exit;
  *   index.json      identity of every post and attachment the package
  *                   mentions, keyed by its ID on the exporting site
  *   wiki.json … story.json, icon.json   one list of items per type
+ *   variable.json   data variables, see variables.php
  *   media/<uid>.<ext>
  *
  * Inside the item lists every reference stays a source-site ID. index.json
@@ -41,13 +42,14 @@ const CLOUANSP_TRANSFER_BLOCK_REFS = [
 /**
  * Builds the package contents for a selection.
  *
- * @param array<string, int[]> $selection Type key => post IDs. Unknown types
- *                                         and IDs of the wrong type are ignored.
+ * @param array<string, array> $selection Type key => post IDs, or UUIDs for
+ *                                         "variable". Unknown types and IDs of
+ *                                         the wrong type are ignored.
  * @return array{files: array<string, mixed>, media: array<string, string>}
  *               JSON documents by file name, and media zip paths => local file paths.
  */
 function clouansp_transfer_build_package(array $selection): array {
-	$refs  = ['posts' => [], 'media' => []];
+	$refs  = ['posts' => [], 'media' => [], 'variables' => []];
 	$files = [];
 	$seen  = [];
 
@@ -67,8 +69,9 @@ function clouansp_transfer_build_package(array $selection): array {
 			];
 			$items[] = $item;
 
-			$refs['posts'] += $item_refs['posts'];
-			$refs['media'] += $item_refs['media'];
+			$refs['posts']     += $item_refs['posts'];
+			$refs['media']     += $item_refs['media'];
+			$refs['variables'] += $item_refs['variables'] ?? [];
 		}
 		$files["{$type}.json"] = $items;
 	}
@@ -82,6 +85,8 @@ function clouansp_transfer_build_package(array $selection): array {
 	}
 	$files['icon.json'] = $icons;
 
+	$files['variable.json'] = clouansp_transfer_export_variables((array) ($selection['variable'] ?? []));
+
 	$included = [];
 	foreach (CLOUANSP_TRANSFER_POST_TYPES as $type => $post_type) {
 		foreach ($files["{$type}.json"] as $item) {
@@ -94,9 +99,10 @@ function clouansp_transfer_build_package(array $selection): array {
 	$files['index.json'] = [
 		'posts' => clouansp_transfer_post_index(array_keys($refs['posts'] + $included), $included),
 		'media' => $media_index,
+		'variables' => clouansp_transfer_variable_index(array_keys($refs['variables']), $files['variable.json']),
 	];
 
-	$counts = ['icon' => count($icons)];
+	$counts = ['icon' => count($icons), 'variable' => count($files['variable.json'])];
 	foreach (CLOUANSP_TRANSFER_POST_TYPES as $type => $post_type) {
 		$counts[$type] = count($files["{$type}.json"]);
 	}
@@ -514,7 +520,7 @@ function clouansp_transfer_ref_media(int $attachment_id, array &$refs): void {
 
 /**
  * Records the posts and attachments that post content points at: the IDs in
- * CNS and core media block attributes, and glossary term links.
+ * CNS and core media block attributes, glossary term links, and data variables.
  */
 function clouansp_transfer_collect_content_refs(string $content, array &$refs): void {
 	if ($content === '') {
@@ -533,6 +539,8 @@ function clouansp_transfer_collect_content_refs(string $content, array &$refs): 
 		}
 	};
 	$walk(parse_blocks($content));
+
+	clouansp_transfer_ref_variables($content, $refs);
 
 	if (preg_match_all('/data-glossary-id="(\d+)"/', $content, $matches)) {
 		foreach ($matches[1] as $id) {

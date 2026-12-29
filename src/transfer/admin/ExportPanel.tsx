@@ -19,11 +19,12 @@ import type {
 	DependencyPost,
 	ExportItemsResponse,
 	ExportType,
+	ItemId,
 	Selection,
 } from './types';
 
 type NeededDependency = {
-	id: number;
+	id: ItemId;
 	post: DependencyPost;
 	neededBy: string[];
 };
@@ -80,7 +81,7 @@ export default function ExportPanel() {
 		return <Spinner />;
 	}
 
-	const toggle = ( typeKey: string, ids: number[], checked: boolean ) =>
+	const toggle = ( typeKey: string, ids: ItemId[], checked: boolean ) =>
 		setSelection( ( prev ) => {
 			const next = new Set( prev[ typeKey ] );
 			ids.forEach( ( id ) =>
@@ -300,8 +301,8 @@ function TypeSection( {
 	onToggle,
 }: {
 	type: ExportType;
-	selected: Set< number >;
-	onToggle: ( ids: number[], checked: boolean ) => void;
+	selected: Set< ItemId >;
+	onToggle: ( ids: ItemId[], checked: boolean ) => void;
 } ) {
 	const [ open, setOpen ] = useState( false );
 	const listId = useId();
@@ -386,9 +387,9 @@ function analyseDependencies(
 	data: ExportItemsResponse | null,
 	selection: Selection
 ) {
-	const needed = new Map< number, NeededDependency >();
+	const needed = new Map< ItemId, NeededDependency >();
 	const unavailable = new Set< string >();
-	const external = new Set< number >();
+	const external = new Set< ItemId >();
 
 	if ( ! data ) {
 		return { needed: [], unavailable: [], external: 0 };
