@@ -19,6 +19,24 @@ class Test_Clouansp_Wiki_Settings extends WP_UnitTestCase {
 		return get_option(self::OPTION);
 	}
 
+	public function test_layout_styles_follow_wiki_articles_and_embedded_columns(): void {
+		$handle = 'clouansp-wiki-layout';
+		$wiki   = self::factory()->post->create(['post_type' => 'clouansp_wiki']);
+
+		$this->go_to(home_url('/'));
+		do_action('enqueue_block_assets');
+		$this->assertFalse(wp_style_is($handle));
+
+		$columns = get_comment_delimited_block_content('core/columns', ['className' => 'clouansp-col__inner-wrapper'], '<div></div>');
+		do_blocks($columns);
+		$this->assertTrue(wp_style_is($handle));
+		wp_dequeue_style($handle);
+
+		$this->go_to(get_permalink($wiki));
+		do_action('enqueue_block_assets');
+		$this->assertTrue(wp_style_is($handle));
+	}
+
 	public function test_the_first_save_of_the_glossary_tab_turns_it_on_and_keeps_the_wikis(): void {
 		$stored = $this->save(['_section' => 'glossary', 'glossary_enabled' => '1', 'glossary_slug' => 'terms', 'glossary_text_color' => '#112233']);
 

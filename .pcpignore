@@ -1,0 +1,11 @@
+# Local development files excluded from the release ZIP.
+tests/
+tools/
+.DS_Store
+.editorconfig
+.gitignore
+.phpunit.result.cache
+.prettierrc.js
+.wp-env.json
+phpunit.xml.dist
+clouds-and-spaceships.zip

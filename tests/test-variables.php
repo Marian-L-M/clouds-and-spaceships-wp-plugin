@@ -289,6 +289,22 @@ class Test_Clouansp_Variables extends Clouansp_Transfer_TestCase {
 		$this->assertSame(['Alpha', 'Beta', 'Gamma'], $this->labels(['type' => 'x', 'category' => "' OR 1=1"]));
 	}
 
+	public function test_filtered_pages_and_counts_agree(): void {
+		$filters = ['type' => 'text', 'category' => "King's 50%"];
+		$data    = ['label' => 'Same', 'value' => 'a_b'] + $filters;
+		$first   = $this->save($data);
+		$second  = $this->save($data);
+		$this->save(['value' => 'axb'] + $data);
+		$this->save(['category' => ''] + $data);
+		$this->save(['type' => 'number', 'value' => '1', 'description' => 'a_b'] + $data);
+
+		$this->assertSame(2, clouansp_variables_count('a_b', $filters));
+		$this->assertSame([$second], array_column(clouansp_variables_find('a_b', $filters, 'label', 'DESC', 1, 0), 'id'));
+		$this->assertSame([$first], array_column(clouansp_variables_find('a_b', $filters, 'label', 'DESC', 1, 1), 'id'));
+		$this->assertSame(4, clouansp_variables_count_by('category')["King's 50%"]);
+		$this->assertSame(1, clouansp_variables_count_by('type')['number']);
+	}
+
 	public function test_only_touched_values_of_the_list_are_saved(): void {
 		$a   = $this->save(['label' => 'A', 'value' => '1', 'category' => 'Keep', 'thousands' => '1']);
 		$b   = $this->save(['label' => 'B', 'value' => '2']);

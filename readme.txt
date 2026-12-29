@@ -8,17 +8,33 @@ Stable tag: 2.0.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-For Worldbuilders, Storytellers, and Mapmakers: turn an image into an interactive canvas of maps and stories, linked to wiki articles and glossaries.
+Build interactive maps, branching stories and a wiki in WordPress. Move your world between sites with a ZIP file.
 
 == Description ==
 
-A suite for Worldbuilders, Storytellers, and Mapmakers - Turn an image into an interactive canvas to create informational maps and stories, which can be linked with wiki articles and glossaries.
+Start with a map of your world. Mark a city, link it to a wiki article, then send your characters through it. Readers can follow a branching story and open the city's infobox without leaving the map.
 
-Three toolsets sit behind one **CNS** settings screen: Wiki, Maps and Stories. The wiki can be switched off if you do not need it, and the glossary is off until you turn it on.
+**Working in CNS**
+
+Open **CNS** in the WordPress dashboard. On a narrow screen, use the menu at the top right to switch sections. Search your maps, stories and substories, sort by title or date, or filter by status to find unfinished work.
+
+The map and story editors put the tools beside the canvas. The header shows whether you have unsaved changes. Use **Try again** if a save fails. While working on the canvas, choose **All shortcuts** or press **?** outside a text field to see the controls for your current tool.
+
+**Import / Export**
+
+Move your whole world or just one story. Administrators can open **CNS → Import / Export** on both sites. Both servers need the PHP ZIP extension.
+
+**Back up the destination site before importing.** Importing a matching entry replaces its local edits. The ZIP can contain unpublished material, so keep it private. Post passwords do not transfer. Leave password-protected posts out of a public import, or import them on a private site and protect them again before going live.
+
+1. On the source site, open **Export**. Everything starts selected, including drafts and private entries. Clear a group to skip it or expand it to choose individual wikis, glossary terms, substories, maps, stories, icons or data variables.
+2. Check **Summary**. If your story needs a map you left out, choose **Select** beside that map or **Select needed items** to include everything listed. Check the summary again in case those items need other entries. Export the selection to download a ZIP with its images.
+3. On the destination site, enable Wiki and Glossary if you use them. Open **Import** and drop in the ZIP or use **Choose file**. Under **Review import**, expand the lists to see which entries will be added or overwritten. Check the image counts and any warnings.
+4. Review **Linked content not in this file**. Keep a suggested match, change it, choose a replacement or leave the link disconnected. Confirm the import only when the list looks right. You can still cancel at this stage.
+5. Read the import report. Under **Unresolved links**, use **Reconnect** to pick a missing map or substory. For a link inside an article, use **Edit to relink**. **Dismiss** removes the reminder and leaves the link disconnected.
 
 **Maps**
 
-A canvas map editor with its own admin screen. Place objects, draw areas, add labels, and publish the result through a block.
+Upload a base image, place objects, draw areas and add labels. Use **Other layers** to keep landmarks visible while you work. Switch to **Preview** to test the infoboxes, then add the **CNS Map** block to a page.
 
 * Objects can render as a circle, square, diamond, icon or their own title as text, each with its own size, colors and border.
 * Areas are drawn as polygons, rectangles, ellipses or bezier curves, with per-area fill, stroke and label styling.
@@ -38,33 +54,24 @@ Wiki articles nest inside one another, so a child article's URL carries its pare
 
 Keep dates, numbers and names that appear in many articles in one place. Change a value once, and every article shows the new one.
 
-* A variable is a text, a number or a calculation. Texts can hold the dates of your own calendar.
-* Calculations use your number variables with + - * / and % (remainder), for example the age of a character from the current year and the year of birth.
+* Store a name or a date as text, enter a number or calculate a value. Edit several values in the list and choose **Save values** once.
+* Calculate the age of a city with `current_year - founding_year`. Formulas support addition, subtraction, multiplication, division, remainders and parentheses.
 * Insert variables into your text and into infobox rows with the "Data variable" button in the editor toolbar.
 * Categories, descriptions your visitors never see, search and filters keep long lists manageable.
 * Administrators and editors manage the variables. Everyone who can write articles can insert them.
 
 **Stories**
 
-A canvas editor for branching stories laid over one of your maps.
+In **Canvas**, place nodes on the map and use **Connect** to draw a route. The side panel groups nodes by path and marks the starting point. In **Nodes**, check what comes next at each branch. The first choice is the main route. Add the **CNS Story** block to a page to share the journey.
 
-* Nodes, paths and directed edges, with substories holding the content shown at each node.
+* Link a node to a substory to give readers a scene to open at that point in the journey.
 * The linked map renders underneath in full — its areas, objects, labels and infoboxes all stay interactive — while story elements draw on top and take click priority. Visitors only see it if the map is published.
-* The same zoom, fullscreen and layer toggles as the map block, inheriting the linked map's control colors.
+* The story inherits the linked map’s control colors and offers the same zoom, fullscreen and layer controls.
 * Readers open a node from the canvas or from the list beside it. You can set a default thumbnail for stories without their own image, hide the list so nodes open only in a dialog, and stop the underlying map's own elements responding to clicks if you want the story nodes to be the only thing readable.
-
-**Import / Export**
-
-Save your world as one zip file and bring it to another WordPress site that uses this plugin.
-
-* Pick what goes into the file: wiki articles, glossary terms, data variables, maps, stories, substories and icons. The images they use come along.
-* The export tells you when something you picked needs an entry you did not pick, such as the map of a story.
-* Before anything changes, the import shows what it will create and what it will update. Importing the same world again updates your entries instead of duplicating them.
-* Links to content the other site does not have can be reconnected by hand, during the import or later.
 
 **Your world stays on your site**
 
-Clouds and Spaceships never sends anything anywhere. There is no account to create and no service to connect, no tracking and no analytics, and nothing is loaded from another server. It uses no external services at all: everything you write and draw stays in your own WordPress site.
+The plugin stores your content in WordPress. It requires no external account and includes no tracking or analytics. You decide when to download an export and where to import it.
 
 **Source code**
 
@@ -76,17 +83,18 @@ To build it yourself, install Node.js (20.19 or later) and run `npm ci` followed
 
 1. Upload the plugin folder to `/wp-content/plugins/`, or install it from the Plugins screen.
 2. Activate it through the Plugins screen.
-3. Configure everything under the **CNS** menu: Info, Wiki, Glossary, Data variables, Maps, Icons, Stories, Substories and Import / Export.
+3. Wiki is on by default. To use glossary terms, open **CNS → Glossary** and select **Enable glossary**.
+4. Open **CNS → Maps → New map** to start with an image, or **CNS → Import / Export → Import** to bring in an existing world.
 
 == Frequently Asked Questions ==
 
-= Do I have to use all three toolsets? =
+= Can I use just one feature? =
 
-You can ignore any of them — nothing appears on your site until you create a map, a story or a wiki article. The wiki also has an on/off switch on its settings tab: turning it off hides wiki articles and their listing from your site, while the articles themselves stay put and reappear when you switch it back on. The glossary is a separate switch, and it starts off.
+Yes. You can use maps, stories or the wiki independently. Switch off the wiki under **CNS → Wiki** to hide the articles and their archive. The articles stay in your database and reappear when you enable the wiki again. The glossary has its own switch.
 
 = Does a story need a map? =
 
-Not strictly — a story without a linked map still renders, just with nothing behind its nodes and paths. Linking a map is the point of the feature, though: the map supplies the backdrop the story is laid over, and the story block then draws that map's areas, objects and labels underneath its own elements. While the map is a draft or private, your visitors see the story without it.
+No. Readers can follow the nodes and paths on a blank canvas. Link a published map to add a backdrop with interactive places. If the map is private or a draft, visitors see the story without it.
 
 = What happens to an article when I delete a data variable? =
 
@@ -100,9 +108,21 @@ A page cache can keep showing the stored copy of a page until it expires or you 
 
 Yes. The single templates for maps, wiki articles and stories are registered by the plugin and sit below theme templates, so a theme shipping a template of the same name wins.
 
-= Can I move my world to another site? =
+= What happens if I import the same file twice? =
 
-Yes. Under **CNS → Import / Export** you save it as a zip file, which you then import on the other site. The plugin's settings are not part of the file, so set those up on the other site. If you use wikis or the glossary, turn them on there before you import.
+The plugin uses a permanent ID to identify each entry, even after a title change. It updates matching entries and reuses matching images. Local edits to those entries will be lost. To keep an edited entry, cancel the review and make a new export without it.
+
+= What stays behind when I export? =
+
+The ZIP leaves out plugin settings, trashed items, ordinary WordPress posts and pages. Set up your preferences on the destination site. If a map points to an ordinary post, the importer looks for a matching post there. You can also choose one yourself.
+
+= Why should I enable Wiki and Glossary before importing? =
+
+With those features off, their entries remain hidden. Wiki articles lose their category and tag assignments during import, and glossary terms lose their categories. Turn on the features you need before confirming the import.
+
+= What if I leave out a data variable? =
+
+If the destination also lacks that variable, articles show the value saved in the text. A calculation needs all the numbers it uses. Include them in the export so the calculation can be imported.
 
 = Does the plugin send any data anywhere? =
 
@@ -122,21 +142,27 @@ The plugin's settings are always removed. If you intend to come back, back up fi
 
 == Screenshots ==
 
-1. The map editor: place objects, draw polygon and bezier areas, and add labels on the canvas.
-2. The story editor: branching story nodes and paths laid over a linked map.
-3. A map rendered on the front end, with an object's infobox drawer open.
-4. A wiki article with an infobox block and inline glossary terms.
-5. The CNS settings screen.
+1. Edit Aerilon on the map and connect its infobox to a wiki article.
+2. Follow the branching route of the Larkspur on the story canvas and in the list of paths.
+3. Export a story and ten substories. The summary flags the map they need.
+4. Review eight additions, three overwrites and seventeen new images before importing.
+5. Reconnect the missing map from Unresolved links after the import.
+6. Update several data variables at once and see calculated values alongside them.
+7. Open Aerilon's infobox on the published map.
+8. Read the wiki article with a glossary term, an infobox and the city's current population.
+9. Sort the Maps list by title and filter by map mode or publication status.
+10. Switch sections from the compact menu on a narrow screen.
 
 == Changelog ==
 
 = 2.0.0 =
 * New: data variables. Keep dates, numbers and names in one place, calculate with them, and use them in articles and infobox rows.
-* New: Import / Export. Save wiki articles, glossary terms, data variables, maps, stories, substories and icons as one file, with their images, and import them on another site.
+* Export selected content and images to a ZIP. The summary flags missing dependencies.
+* Review additions and overwrites before importing. Match linked content during the review or reconnect it later under Unresolved links.
 * New design for all CNS screens and for the map and story editors, which adapts to narrow windows and small screens.
 * Lists of maps, stories and substories can be sorted and filtered.
 * Map editor: the other layers can stay visible while you edit one, and the preview opens infoboxes.
-* Story editor: nodes are grouped by path and can be reordered by dragging.
+* The story canvas groups nodes by path. Drag a node to reposition it on the map, or use Move earlier and Move later in its menu to change the order.
 * Both editors show whether everything is saved, let you repeat a failed save, and have an overview of their keyboard shortcuts.
 * Changed: a story no longer shows its map to visitors while the map is a draft or private. The story editor tells you when this is the case.
 * Security: HTML code written as plain text in an infobox description could become active on story pages. It is now always shown as text.

@@ -1,8 +1,28 @@
 # Clouds and Spaceships
 
-A suite for Worldbuilders, Storytellers, and Mapmakers - Turn an image into an
-interactive canvas to create informational maps and stories, which can be
-linked with wiki articles and glossaries.
+Clouds and Spaceships is a WordPress plugin for building interactive maps,
+branching stories and a wiki. A place on a map can open a wiki infobox. A
+story can use the same map, with its own routes and choices.
+
+[Admin screens](#admin-screens) · [Data variables](#data-variables) ·
+[Import and export](#import-and-export) · [Development](#development) ·
+[Tests](#tests) · [WordPress readme](readme.txt)
+
+## A tour of version 2.0
+
+In the Sky Realms example, an author places Aerilon on a map, links its wiki
+article and draws two routes through the valley. The story and map can travel
+together or the receiving site can supply its own map.
+
+| Map editor | Story editor |
+| --- | --- |
+| [![Aerilon selected on the map, with its position and connected article in the side panel](docs/screenshots/screenshot-1.png)](docs/screenshots/screenshot-1.png) | [![The voyage of the Larkspur with three paths and a branching route](docs/screenshots/screenshot-2.png)](docs/screenshots/screenshot-2.png) |
+| **Objects** sets the marker and the linked infobox. | **Canvas** shows the start, branches and where the routes meet. |
+
+See the [published map with its drawer open](docs/screenshots/screenshot-7.png)
+and the [wiki article behind the drawer](docs/screenshots/screenshot-8.png).
+
+## Project history
 
 It grew out of three separate plugins — cns-wiki-suite, cns-map-suite and
 cns-story-suite — merged into one. Nothing of that split survives in the code;
@@ -33,7 +53,7 @@ prefix check from the command line:
 php ../plugin-check/vendor/bin/phpcs --standard=WordPress \
   --sniffs=WordPress.NamingConventions.PrefixAllGlobals,WordPress.WP.GlobalVariablesOverride \
   --runtime-set prefixes clouansp,CLOUANSP \
-  --extensions=php --ignore="*/node_modules/*,*/vendor/*,*/tools/*" -s .
+  --extensions=php --ignore="*/node_modules/*,*/vendor/*,*/tests/*,*/tools/*" -s .
 ```
 
 CSS classes are BEM under the prefix (`clouansp-infobox__title`,
@@ -51,8 +71,8 @@ uninstall.php                  drops tables + options always, posts only on opt-
 includes/
   settings-page.php            the tabbed CNS settings screen (clouansp_admin_tabs filter)
   settings-components.php      markup the tabs share: page header, cards, rows, save bar
-  admin-list.php               the Maps, Stories and Substories lists: search, sorting,
-                               filters, paging
+  admin-list.php               search, sorting, filters and paging for maps, stories,
+                               substories and variables
   archive.php                  story + wiki archives: on/off, slug, rewrite flush
   cache.php                    render-row cache for the map and story tables
   capabilities.php             clouansp_manage_maps / _stories / _variables
@@ -64,6 +84,7 @@ includes/
   story/                       story CPTs, tables, serializers, admin + REST
   variables/                   data variables: table, formulas, output, the Variables tab
   transfer/                    export, import, and references the import could not match
+docs/screenshots/              numbered PNGs for this guide and the plugin directory
 assets/css/                    frontend stylesheets (wiki layout, glossary terms) and the
                                editor style of data variables
 templates/                     block template layouts for map/story and wiki
@@ -155,9 +176,15 @@ Every tab prints its own page header with the only `<h1>`, then
 `<hr class="wp-header-end">`. Core moves all notices to that line, so without it
 they land inside the header or a card.
 
-The lists are GET forms and links and the settings forms have a plain submit
-button. All of it works without JavaScript, `src/admin-settings/` only makes it
-more comfortable.
+The [Maps list](docs/screenshots/screenshot-9.png) has filters for mode and
+publication status. Select a title or date heading to sort, and use the search
+box to narrow the results. Maps, Stories, Substories and Variables share
+`includes/admin-list.php`. The WordPress sidebar calls the last screen
+**Data variables** and the CNS tab calls it **Variables**.
+
+List navigation uses GET forms and links. Settings and variable edits use
+submit buttons. The PHP forms work without JavaScript. The canvas editors and
+the Import / Export app require JavaScript.
 
 The Wiki and the Glossary tab save into one option, `clouansp_wiki_settings`.
 WordPress runs a sanitize callback twice when an option is saved for the first
@@ -173,15 +200,31 @@ Description, Objects, Areas, Labels, Preview and Stories, or Settings,
 Description and Hierarchy for a MasterMap. The story editor has Settings,
 Canvas, Nodes and Paths.
 
+On the map, **Other layers** keeps nearby objects, areas or labels in view
+while editing one layer. **Preview** lets an author open a linked infobox
+without changing the map. Check unpublished content as a logged-out reader
+as well. See [What visitors may see](#what-visitors-may-see).
+
+In the story editor, **Canvas** groups nodes by path. Drag a node to move it
+on the map. Use **Move earlier** or **Move later** in the node menu to change
+the order. **Nodes** lists the outgoing connections. The first one at a fork
+is the main route. **Paths** controls the groups and their markers.
+
+The shortcut list is specific to the current mode. Open **All shortcuts** or
+press `?` outside an input. For example, arrow keys move a selected map
+object by one pixel, and Shift plus an arrow moves it by ten.
+
 Objects, areas, labels and regions behave alike. What differs is in
 `src/map/admin/app/itemKinds.ts` (routes, texts, how a row, its form and the
 request body translate into each other), what they share in `ItemDetails.tsx`,
 `useItems.ts` and `panels/ItemsMode.tsx`.
 
-Requests that change something run through the `SaveTracker` in
-`src/shared/admin/saves.ts`. It keeps their order, reports failures, and knows
-whether everything on screen is stored. A request that bypasses it can make
-"All changes saved" untrue.
+The header distinguishes **Unsaved changes** in a form from **Saving…** and
+**All changes saved**. A failed move can leave the canvas ahead of the server.
+Use **Try again** on the notice to repeat the operation. In
+`src/shared/admin/saves.ts`, `SaveTracker` serializes requests with the same
+lane and tracks failures by key. Include the list refresh in the retried task
+so the panel and canvas agree after a retry.
 
 ### Screen sizes
 
@@ -191,6 +234,7 @@ whether everything on screen is stored. A request that bypasses it can make
 | 1024 to 1439 px | same layout; spacing and larger type shrink, nothing scrolls sideways |
 | below 1024 px   | tabs and modes become a dropdown menu, columns stack                  |
 
+See the [compact section menu](docs/screenshots/screenshot-10.png) on the Wiki tab.
 The limit is `$bp-compact` in `_tokens.scss`. Everything that shrinks uses
 `fluid($min, $max)` from the same file; body text stays at 13 px. Check 1024 px
 with the WordPress menu open and folded, an RTL language, and a language with
@@ -284,7 +328,14 @@ A variable is a text, a number or a calculation that authors insert into article
 and infobox rows. It is changed under CNS → Data variables, and every article then
 shows the new value. All variables live in one table, `clouansp_variables`.
 
-In the content a variable is a span:
+The [Variables list](docs/screenshots/screenshot-6.png) lets an editor change
+several values and choose **Save values** once. In the example, the city was
+founded in 412. With `current_year` set to 745, the formula
+`current_year - founding_of_aerilon` returns 333. Changing the year to 746
+updates the result to 334. Calculated cells show results. Edit the variable
+itself to change the formula.
+
+The editor saves each inserted value in a span.
 
 ```html
 <span class="clouansp-variable" data-clouansp-variable="UUID">1342</span>
@@ -317,33 +368,84 @@ In the content a variable is a span:
 
 ## Import and export
 
-The package is described at the top of `includes/transfer/export.php`, the steps
-of an import at the top of `import.php`. What to know before changing either:
+### Move one story between sites
 
--   **Entries are matched by UUID** (`uid.php`): a match is updated, anything else
-    is created. A link to something that is not in the file may also be matched by
-    type and slug. If that fails too, the user can reconnect it, before the import
-    or later (`unresolved.php`).
--   **Everything is written the way the editors write it:** posts through
-    `wp_insert_post()`, maps and stories through their REST endpoints, files
-    through `media_handle_sideload()`, which runs the SVG sanitizer. Do not add a
-    shortcut around these. A new column needs a parameter in its endpoint first.
--   **Adding an optional field does not change `CLOUANSP_TRANSFER_FORMAT`.** An
-    import has to work without it. Raise the number only when older versions of
-    the plugin would misread a file, because they refuse a higher one.
--   **Categories** carry their `ancestors` (topmost first), so missing parents are
-    created too. Categories the site already has are never changed.
--   **Features that are switched off:** without their post types, imported wikis or
-    glossary terms stay hidden and lose their categories. The review screen says
-    so before the import (`clouansp_transfer_feature_warnings()`).
--   **Data variables are no posts.** They have their own code in
-    `transfer/variables.php`, but are matched by UUID as well. Articles need no
-    change after an import, because they hold the UUID.
--   **Settings are not exported.**
+Open **CNS → Import / Export** as an administrator on each site. The tab
+and transfer endpoints require `manage_options`. Both servers need PHP's
+`ZipArchive` class. Enable Wiki and Glossary on the destination if the
+export includes those entries. Otherwise they stay hidden and can lose
+their category or tag assignments.
 
-`test-round-trip.php` exports the sample content, imports it and compares the
-two. A new field belongs in the sample content, so that the test notices when it
-gets lost on the way.
+**Before exporting**, review drafts and private content. All available
+items start selected. Keep the ZIP private. **Post passwords are omitted.**
+A newly imported published post can become public immediately. Exclude
+protected entries or import on a private staging site and restore protection
+before publication. Back up the receiving site before overwriting content.
+
+1. **Export.** Clear all groups except **Substories**. Expand **Stories**
+   and select *The voyage of the Larkspur*. The example site has ten substories,
+   all used by this story.
+   **Summary** points out that the story uses *The Eastern Marches*. Choose
+   **Select needed items** and review the summary again to bring along the
+   map and its dependencies. For this example we deliberately leave the map
+   out and choose **Export 11 items**.
+2. **Import.** Drop the ZIP onto the destination's **Import** panel or use
+   **Choose file**. In this example the site already has three of the
+   substories. Expand the two lists to check the eight additions and three
+   overwrites. The importer also finds 17 new images and reuses three.
+   **Cancel** if any local edits should survive, then export a smaller selection.
+3. **Review links.** Under **Linked content not in this file**, accept the
+   match or use **Change** or **Choose replacement**. For the example, leave
+   the map disconnected and choose **Import 11 items**. Read the completion
+   report for failed items, missing images and disconnected links.
+
+| Export selection | Import review |
+| --- | --- |
+| [![One story and ten substories selected, with a warning about the missing map](docs/screenshots/screenshot-3.png)](docs/screenshots/screenshot-3.png) | [![Eight additions, three overwrites, seventeen new images and a choice of replacement map](docs/screenshots/screenshot-4.png)](docs/screenshots/screenshot-4.png) |
+
+Once the destination has a suitable map, open **Unresolved links** and choose
+**Reconnect** on the story. For links inside post content, **Edit to relink**
+opens the post so you can restore the block or glossary link there. **Dismiss**
+removes the reminder and leaves the link disconnected.
+
+![The story awaiting a map in Unresolved links](docs/screenshots/screenshot-5.png)
+
+### How transfers work
+
+The three panels in `src/transfer/admin/index.tsx` stay mounted as the user
+switches views. The export selection and pending import survive tab changes
+within this screen. A page reload loses that UI state.
+
+| Stage | Implementation |
+| --- | --- |
+| Selection | `transfer.php` lists content and dependencies. `ExportPanel.tsx` recalculates the summary when a checkbox changes. Linked ordinary WordPress posts are references only. |
+| Download | `export.php` writes `manifest.json`, `index.json`, a JSON file per content type and the referenced images under `media/`. IDs in the files belong to the source site. Settings and trashed entries stay behind. |
+| Review | `import.php` checks the format, stages the ZIP in a temporary directory and ties the review token to the uploader. Run and cancel clean up the file. A scheduled cleanup handles abandoned uploads after a day. |
+| Apply | The importer handles media and variables first. It then creates or updates posts before resolving their links in a second pass. Check the report for individual failures, since successful writes can remain after a partial import. |
+| Repair | `unresolved.php` stores missed references in `clouansp_transfer_unresolved`. A MasterMap region with a missing child is created when the child is reconnected. |
+
+### Matching and compatibility
+
+-   **Included posts** match by post type and UUID. The exported version
+    replaces a match. A new UUID creates an entry even when its title is
+    familiar. **Referenced posts outside the ZIP** can also match by type and
+    slug. A manual choice overrides the suggestion.
+-   **Attachments** with matching UUIDs are reused. New files go through
+    `media_handle_sideload()` and the SVG sanitizer. Posts use
+    `wp_insert_post()` or `wp_update_post()`. Map and story data goes through
+    the editors' REST endpoints. Add new fields to the endpoint first.
+-   **Variables** use UUIDs in text and formulas. Include the numbers a
+    calculation depends on. If a number is missing from both the ZIP
+    and the destination, the dependent formula cannot be imported. Text
+    with an unresolved variable retains its saved value. See `includes/transfer/variables.php`.
+-   **Categories** carry their ancestors in order from the root. The importer
+    creates missing parents and reuses existing terms.
+-   **Format changes** only require a new `CLOUANSP_TRANSFER_FORMAT` when
+    older versions would misinterpret the file. Keep optional fields
+    backwards compatible. The importer rejects a higher format version.
+
+Add new fields to `tests/class-sample-content.php` so `tests/test-round-trip.php`
+can check that they survive export and import.
 
 ---
 
@@ -496,16 +598,42 @@ npx wp-env run cli --env-cwd=wp-content/plugins/clouds-and-spaceships \
 It does nothing if the sample content is already there. For another site, export
 it under CNS → Import / Export and import the file there.
 
+### Screenshots
+
+The [ten numbered PNGs](docs/screenshots/) in the source repository match the captions in
+`readme.txt`. Keep this order when replacing a capture. For the WordPress.org
+listing, copy the PNGs into the top-level SVN `assets/` directory. The
+repository keeps them under `docs/screenshots/` so `npm run plugin-zip`
+leaves them out of the installable plugin.
+
 ### wp.org compliance
 
-Both official Plugin Check rulesets pass with zero findings. To re-run them
-without a database (the `wp plugin check` command needs one):
+For a development checkout, select **Use .pcpignore custom exclusions** in
+Plugin Check 2.2 or later, or run `wp plugin check clouds-and-spaceships --use-pcpignore`.
+This skips local configuration, tests, migration tools and the generated ZIP.
+The release contents are still controlled by `files` in `package.json`.
+
+Before submitting, check the unpacked ZIP without exclusions. Run these
+commands from this directory with Plugin Check active and the watcher stopped.
+
+```sh
+npm run build && npm run plugin-zip
+release_dir=$(mktemp -d)
+unzip -q clouds-and-spaceships.zip -d "$release_dir"
+wp plugin check "$release_dir/clouds-and-spaceships"
+```
+
+For a quick PHP check without a database, run the review ruleset and
+the separate Plugin Check database sniff.
 
 ```sh
 php ../plugin-check/vendor/bin/phpcs \
   --standard=../plugin-check/phpcs-rulesets/plugin-review.xml \
-  --extensions=php --ignore="*/node_modules/*,*/vendor/*,*/tests/*" -p -s .
+  --extensions=php --ignore="*/node_modules/*,*/vendor/*,*/tests/*,*/tools/*" -p -s .
+php ../plugin-check/vendor/bin/phpcs \
+  --standard=PluginCheck --sniffs=PluginCheck.Security.DirectDB \
+  --extensions=php --ignore="*/node_modules/*,*/vendor/*,*/tests/*,*/tools/*" -p -s .
 ```
 
-Repeat with `plugin-check.ruleset.xml`. Note that `phpcs:ignore` applies only to
+The review ruleset includes `plugin-check.ruleset.xml`. `phpcs:ignore` applies only to
 the single following line, and a continuation comment after it cancels it.

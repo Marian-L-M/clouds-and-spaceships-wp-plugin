@@ -165,7 +165,7 @@ function clouansp_wiki_enqueue_term_preview( string $hook ): void {
     }
 }
 
-// ── Infobox color overrides ──────────────────────────────────────────────────
+// ── Infobox overrides ────────────────────────────────────────────────────────
 //
 // These are deliberately plugin-private custom properties rather than the
 // theme's `--wp--preset--color--*` presets. The rule is scoped to the infobox
@@ -187,10 +187,6 @@ function clouansp_wiki_enqueue_infobox_styles(): void {
     $text     = (string) clouansp_get_wiki_setting( 'infobox_text_color',     '' );
     $title    = (string) clouansp_get_wiki_setting( 'infobox_title_color',    '' );
 
-    if ( ! $bg && ! $contrast && ! $accent && ! $text && ! $title ) {
-        return;
-    }
-
     $rules = '';
     if ( $bg )       $rules .= '--clouansp-wiki-infobox-bg:' . sanitize_hex_color( $bg ) . ';';
     if ( $contrast ) $rules .= '--clouansp-wiki-infobox-title-bg:' . sanitize_hex_color( $contrast ) . ';';
@@ -198,7 +194,16 @@ function clouansp_wiki_enqueue_infobox_styles(): void {
     if ( $text )     $rules .= '--clouansp-wiki-infobox-text:' . sanitize_hex_color( $text ) . ';';
     if ( $title )    $rules .= '--clouansp-wiki-infobox-title-text:' . sanitize_hex_color( $title ) . ';';
 
-    $css = '.wp-block-clouansp-wiki-suite-infobox{' . $rules . '}';
+    $css = $rules ? '.wp-block-clouansp-wiki-suite-infobox{' . $rules . '}' : '';
+
+    // Map and story drawers share this width, including on pages without a wiki.
+    $width = clouansp_get_wiki_setting( 'infobox_width', '' );
+    if ( is_numeric( $width ) ) {
+        $css .= ':root{--clouansp-wiki-infobox-width:' . (int) $width . 'px;}';
+    }
+    if ( '' === $css ) {
+        return;
+    }
 
     wp_register_style( 'clouansp-wiki-infobox-overrides', false, [], CLOUANSP_VERSION );
     wp_enqueue_style( 'clouansp-wiki-infobox-overrides' );

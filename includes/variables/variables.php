@@ -134,22 +134,35 @@ function clouansp_variables_text(array $variable): string {
 // ── Lists ─────────────────────────────────────────────────────────────────────
 
 /**
- * WHERE clause of a list, already prepared.
+ * Query the same filtered set for the page and its total.
  *
- * @param array $filters type and category (exact name, '' for none), both optional.
+ * @param array $filters Optional type and category. An empty category means uncategorized.
+ * @param array|null $page Sort and pagination settings, or null to count all matches.
  */
-function clouansp_variables_where(string $search, array $filters): string {
+function clouansp_variables_query(string $search, array $filters, ?array $page): array|int {
 	global $wpdb;
 
-	$where = ['1 = 1'];
+	$from = $wpdb->prepare('FROM %i WHERE 1 = 1', $wpdb->prefix . 'clouansp_variables');
 	if ($search !== '') {
-		$like    = '%' . $wpdb->esc_like($search) . '%';
-		$where[] = $wpdb->prepare('(label LIKE %s OR var_key LIKE %s OR value LIKE %s OR category LIKE %s OR description LIKE %s)', $like, $like, $like, $like, $like);
+		$like  = '%' . $wpdb->esc_like($search) . '%';
+		$from .= $wpdb->prepare(' AND (label LIKE %s OR var_key LIKE %s OR value LIKE %s OR category LIKE %s OR description LIKE %s)', $like, $like, $like, $like, $like);
 	}
 	foreach (array_intersect_key($filters, ['type' => 1, 'category' => 1]) as $column => $value) {
-		$where[] = $wpdb->prepare("{$column} = %s", $value); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- one of the two names above.
+		$from .= $wpdb->prepare(' AND %i = %s', $column, $value);
 	}
-	return implode(' AND ', $where);
+
+	if ($page === null) {
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Each part of $from is prepared above.
+		return (int) $wpdb->get_var("SELECT COUNT(*) {$from}");
+	}
+
+	$orderby = $page['orderby'] === 'label' ? 'label' : 'updated_at';
+	$order   = $page['order'] === 'ASC' ? 'ASC' : 'DESC';
+	$sort    = sanitize_sql_orderby("{$orderby} {$order}, id {$order}");
+	$limit   = $wpdb->prepare('LIMIT %d OFFSET %d', $page['limit'], $page['offset']);
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $from and $limit are prepared and $sort is allowlisted and sanitized.
+	$rows = $wpdb->get_results("SELECT * {$from} ORDER BY {$sort} {$limit}", ARRAY_A) ?: [];
+	return array_map('clouansp_variables_row', $rows);
 }
 
 /**
@@ -158,22 +171,11 @@ function clouansp_variables_where(string $search, array $filters): string {
  * @return array[]
  */
 function clouansp_variables_find(string $search, array $filters, string $orderby, string $order, int $limit, int $offset): array {
-	global $wpdb;
-
-	$where   = clouansp_variables_where($search, $filters);
-	$orderby = $orderby === 'label' ? 'label' : 'updated_at';
-	$order   = $order === 'ASC' ? 'ASC' : 'DESC';
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where is prepared, the other two are literals from the lines above.
-	$rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$wpdb->prefix}clouansp_variables WHERE {$where} ORDER BY {$orderby} {$order}, id {$order} LIMIT %d OFFSET %d", $limit, $offset), ARRAY_A) ?: [];
-	return array_map('clouansp_variables_row', $rows);
+	return clouansp_variables_query($search, $filters, compact('orderby', 'order', 'limit', 'offset'));
 }
 
 function clouansp_variables_count(string $search = '', array $filters = []): int {
-	global $wpdb;
-
-	$where = clouansp_variables_where($search, $filters);
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- prepared by clouansp_variables_where().
-	return (int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}clouansp_variables WHERE {$where}");
+	return clouansp_variables_query($search, $filters, null);
 }
 
 /**
@@ -186,8 +188,10 @@ function clouansp_variables_count_by(string $column): array {
 	global $wpdb;
 
 	$column = $column === 'type' ? 'type' : 'category';
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- a literal from the line above.
-	$rows = $wpdb->get_results("SELECT {$column} AS name, COUNT(*) AS amount FROM {$wpdb->prefix}clouansp_variables GROUP BY {$column} ORDER BY {$column}", ARRAY_A) ?: [];
+	$rows   = $wpdb->get_results($wpdb->prepare(
+		"SELECT %i AS name, COUNT(*) AS amount FROM {$wpdb->prefix}clouansp_variables GROUP BY %i ORDER BY %i",
+		$column, $column, $column
+	), ARRAY_A) ?: [];
 	return array_map('intval', array_column($rows, 'amount', 'name'));
 }
 

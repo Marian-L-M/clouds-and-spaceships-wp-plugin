@@ -218,18 +218,14 @@ add_action('init', 'clouansp_wiki_register_block_templates');
  * template carry no widths of their own, and core's columns rule splits the row
  * into equal shares. This stylesheet lets the infobox column shrink-wrap and
  * gives the article column the remainder on any theme. The infobox's own width
- * comes from `--clouansp-wiki-infobox-width`, emitted below from the Layout setting
- * and read by the infobox block's stylesheet.
- *
- * enqueue_block_assets fires on both the frontend and in the editor, so the
- * post editor previews the same proportions the visitor gets.
+ * comes from the Layout setting in settings.php.
  */
 function clouansp_wiki_enqueue_layout_styles(): void
 {
     $rel  = 'assets/css/wiki-layout.css';
     $path = CLOUANSP_DIR . $rel;
 
-    if ( ! file_exists( $path ) ) {
+    if ( wp_style_is( 'clouansp-wiki-layout', 'enqueued' ) || ! file_exists( $path ) ) {
         return;
     }
 
@@ -239,16 +235,6 @@ function clouansp_wiki_enqueue_layout_styles(): void
         [],
         (string) filemtime( $path )
     );
-
-    // Admin override (CNS → Wiki → Layout). Emitted only when set, so an unset
-    // value falls through to the theme's own custom property.
-    $width = clouansp_get_wiki_setting( 'infobox_width', '' );
-    if ( is_numeric( $width ) ) {
-        wp_add_inline_style(
-            'clouansp-wiki-layout',
-            ':root{--clouansp-wiki-infobox-width:' . (int) $width . 'px;}'
-        );
-    }
 
     // Outer content width (CNS → Wiki → Template). Read by the constrained
     // layout on the templates' <main> group and by the #clouansp-layout-wrapper
@@ -283,4 +269,17 @@ function clouansp_wiki_add_editor_canvas_width(): void
         '.editor-styles-wrapper .block-editor-block-list__layout.is-root-container > *{max-width:var(--clouansp-wiki-content-width, none);margin-inline:auto;}'
     );
 }
-add_action( 'enqueue_block_assets', 'clouansp_wiki_enqueue_layout_styles' );
+
+// Editors preview wiki templates. On the front end load the layout on wiki
+// articles and wherever a query loop renders a full article's columns.
+add_action( 'enqueue_block_assets', static function (): void {
+    if ( is_admin() || is_singular( 'clouansp_wiki' ) ) {
+        clouansp_wiki_enqueue_layout_styles();
+    }
+} );
+add_filter( 'render_block_core/columns', static function ( string $content, array $block ): string {
+    if ( str_contains( $block['attrs']['className'] ?? '', 'clouansp-col__inner-wrapper' ) ) {
+        clouansp_wiki_enqueue_layout_styles();
+    }
+    return $content;
+}, 10, 2 );

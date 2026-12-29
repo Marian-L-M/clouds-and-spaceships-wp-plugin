@@ -1,4 +1,6 @@
 <?php
+defined('ABSPATH') || exit;
+
 /**
  * Sample content: ten complete entries of every data type the plugin has, with
  * every field filled, every choice of every setting used at least once, and

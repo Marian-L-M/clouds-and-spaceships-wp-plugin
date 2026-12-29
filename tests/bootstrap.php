@@ -6,6 +6,11 @@
  * library at WP_TESTS_DIR. See README.md → Tests.
  */
 
+// WordPress has not loaded yet. Only the command-line test runner may start it.
+if (PHP_SAPI !== 'cli') {
+	exit;
+}
+
 $clouansp_tests_dir = getenv('WP_TESTS_DIR') ?: rtrim(sys_get_temp_dir(), '/\\') . '/wordpress-tests-lib';
 
 if (! file_exists("{$clouansp_tests_dir}/includes/functions.php")) {
