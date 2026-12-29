@@ -136,7 +136,7 @@ if ($clouansp_entered) {
 							'name'    => 'variable[thousands]',
 							'checked' => (bool) $clouansp_fields['thousands'],
 							'label'   => __('Separate thousands', 'clouds-and-spaceships'),
-							'help'    => __('Good for populations, wrong for years.', 'clouds-and-spaceships'),
+							'help'    => __('E.g. for populations', 'clouds-and-spaceships'),
 						]);
 						?>
 					</td>
