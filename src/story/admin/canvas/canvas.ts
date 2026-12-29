@@ -1,8 +1,10 @@
 import {
+	areaLabelText,
 	buildAreaPathFromNodes,
 	drawLabelShape,
 	drawObjectMarker,
 	drawShapeLabel,
+	mapCanvasHeight,
 	objectUsesIcon,
 } from '../../../shared/map-geometry';
 import type { StoryNode, StoryEdge, StoryPath, MapRenderData, MapObjectRef, MapAreaRef, LineStyle, MarkerType } from '../../types';
@@ -80,7 +82,20 @@ function drawBackground( ctx: CanvasRenderingContext2D, W: number, H: number, st
 	if ( bg?.bgType === 'image' && bg.bgImageUrl ) {
 		const img = loadImage( bg.bgImageUrl );
 		if ( img.complete && img.naturalWidth ) {
-			ctx.drawImage( img, 0, 0, W, H );
+			// Cover-fit, centered — matches the map and the public story.
+			const scale = Math.max(
+				W / img.naturalWidth,
+				H / img.naturalHeight
+			);
+			const drawW = img.naturalWidth * scale;
+			const drawH = img.naturalHeight * scale;
+			ctx.drawImage(
+				img,
+				( W - drawW ) / 2,
+				( H - drawH ) / 2,
+				drawW,
+				drawH
+			);
 			return;
 		}
 		img.onload = () => {};
@@ -174,7 +189,7 @@ function drawMapAreas( ctx: CanvasRenderingContext2D, W: number, H: number, stat
 		ctx.setLineDash( [] );
 		ctx.stroke();
 
-		drawShapeLabel( ctx, ( area.title || '' ).trim(), s, pts, shapeType, W, H );
+		drawShapeLabel( ctx, areaLabelText( area ), s, pts, shapeType, W, H );
 	}
 
 	ctx.restore();
@@ -212,7 +227,7 @@ function drawMapLabels( ctx: CanvasRenderingContext2D, W: number, H: number, sta
 function drawMapObjects( ctx: CanvasRenderingContext2D, W: number, H: number, state: DrawState ): void {
 	if ( ! state.mapData || ! state.layers.objects ) return;
 	const { width: mapW, aspectRatio } = state.mapData;
-	const mapH = mapW * aspectRatio;
+	const mapH = mapCanvasHeight( mapW, aspectRatio );
 
 	ctx.save();
 
@@ -242,6 +257,13 @@ function drawMapObjects( ctx: CanvasRenderingContext2D, W: number, H: number, st
 
 // ── Layer: story edges ────────────────────────────────────────────────────────
 
+/** Lengths of line and gap, in pixels. */
+export const LINE_DASHES: Record< LineStyle, number[] > = {
+	solid: [],
+	dashed: [ 10, 5 ],
+	dotted: [ 2, 5 ],
+};
+
 function drawEdges( ctx: CanvasRenderingContext2D, W: number, H: number, state: DrawState ): void {
 	if ( ! state.nodes.length || ! state.edges.length ) return;
 	const nodeMap = new Map( state.nodes.map( n => [ n.id, n ] ) );
@@ -261,9 +283,7 @@ function drawEdges( ctx: CanvasRenderingContext2D, W: number, H: number, state: 
 		ctx.save();
 		ctx.strokeStyle = color;
 		ctx.lineWidth   = width;
-		if      ( lstyle === 'dashed' ) ctx.setLineDash( [ 10, 5 ] );
-		else if ( lstyle === 'dotted' ) ctx.setLineDash( [ 2,  5 ] );
-		else                            ctx.setLineDash( [] );
+		ctx.setLineDash( LINE_DASHES[ lstyle ] );
 		ctx.beginPath();
 		ctx.moveTo( fx, fy );
 		ctx.lineTo( tx, ty );

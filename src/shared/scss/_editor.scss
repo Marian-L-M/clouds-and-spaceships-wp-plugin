@@ -1,0 +1,1215 @@
+@use "tokens" as *;
+@use "callout";
+
+// Everything the map and story editors have in common: header, modes, side
+// panel, canvas, fields, lists, tables and dialogs. Dialogs and popovers render
+// outside the editor's root, so shared field rules name both.
+
+// The rule compares unrelated components that share an element name. Within a
+// component the order here is deliberate.
+// stylelint-disable no-descending-specificity
+
+$gutter: fluid(16px, 24px);
+$row-line: 1px solid $color-border;
+
+// ── Frame ────────────────────────────────────────────────────────────────────
+// Core indents every admin page. The editor runs edge to edge, so it takes the
+// start indent back; core uses 10px from 782px down. Side by side, it fills the
+// window and its parts scroll on their own. Stacked, the page scrolls.
+
+.clouansp-editor {
+	--clouansp-rail: #{fluid(72px, 88px)};
+	--clouansp-panel: #{fluid(280px, 320px)};
+
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	margin-inline-start: -20px;
+	background: $color-surface-page;
+	font-size: 13px;
+	color: $color-text;
+
+	@media screen and (max-width: 782px) {
+		margin-inline-start: -10px;
+	}
+
+	@media (min-width: $bp-compact) {
+		height: calc(100vh - var(--wp-admin--admin-bar--height, 32px));
+		min-height: 480px;
+	}
+
+	&__main {
+		display: flex;
+		flex: 1;
+		min-height: 0;
+
+		@media (max-width: #{$bp-compact - 1px}) {
+			flex-direction: column;
+		}
+	}
+
+	// On the canvas, clear of the panel and its buttons.
+	@media (min-width: $bp-compact) {
+
+		.clouansp-snackbar-list {
+			position: absolute;
+			inset-block-end: 64px;
+			inset-inline-start: calc(var(--clouansp-rail) + var(--clouansp-panel) + #{$space-10});
+		}
+
+		&:has(.clouansp-tools) .clouansp-snackbar-list {
+			inset-block-end: 128px;
+		}
+	}
+}
+
+.clouansp-loading {
+	display: grid;
+	gap: $space-10;
+	justify-items: center;
+	padding: $space-20 $gutter;
+	text-align: center;
+	color: $color-text-muted;
+}
+
+// ── Header ───────────────────────────────────────────────────────────────────
+
+.clouansp-editor-header {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: $space-05 $space-07;
+	min-height: 56px;
+	padding: $space-05 $gutter;
+	border-block-end: $row-line;
+	background: $color-surface;
+	box-sizing: border-box;
+
+	// One row: a long title is cut off instead.
+	@media (min-width: $bp-compact) {
+		flex-wrap: nowrap;
+	}
+
+	&__back.components-button {
+		flex-shrink: 0;
+		padding-inline-start: 0;
+		color: $color-text-soft;
+	}
+
+	&__title {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		padding-inline-start: $space-07;
+		overflow: hidden;
+		border-inline-start: $row-line;
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 24px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	&__state {
+		flex-shrink: 0;
+		font-size: 12px;
+		color: $color-text-muted;
+
+		&.is-failed {
+			font-weight: 600;
+			color: $color-danger;
+		}
+	}
+
+	&__actions {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: $space-05;
+		margin-inline-start: auto;
+	}
+
+	.components-base-control {
+		min-width: 128px;
+	}
+}
+
+.clouansp-status-dot {
+	display: block;
+	width: 8px;
+	height: 8px;
+	border-radius: $radius-full;
+	background: $color-warning;
+
+	&--publish {
+		background: $color-success;
+	}
+
+	&--private {
+		background: $color-text-muted;
+	}
+}
+
+// ── Modes ────────────────────────────────────────────────────────────────────
+// A rail of icons with labels; below $bp-compact the same modes are a menu.
+
+.clouansp-rail {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	gap: $space-02;
+	width: var(--clouansp-rail);
+	padding: fluid(8px, 12px) fluid(4px, 8px);
+	overflow-y: auto;
+	border-inline-end: $row-line;
+	background: $color-surface-rail;
+	box-sizing: border-box;
+
+	@media (max-width: #{$bp-compact - 1px}) {
+		display: none;
+	}
+
+	&__tab {
+		display: flex;
+		flex-direction: column;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		gap: $space-02;
+		min-height: 56px;
+		padding: $space-02 0;
+		border: 0;
+		border-radius: $radius-float;
+		background: none;
+		font-size: fluid(11px, 12px);
+		font-weight: 500;
+		line-height: 16px;
+		color: $color-text-soft;
+		cursor: pointer;
+
+		svg {
+			fill: currentcolor;
+		}
+
+		&:hover {
+			color: $color-accent;
+		}
+
+		&:focus-visible {
+
+			@include focus-ring(-2px);
+		}
+
+		&[aria-selected="true"] {
+			background: $color-surface-selected;
+			color: $color-accent;
+		}
+
+		&[aria-disabled="true"] {
+			color: $color-border-control;
+			cursor: default;
+		}
+	}
+}
+
+.clouansp-mode-menu {
+	padding: $space-05 $gutter;
+	border-block-end: $row-line;
+	background: $color-surface-rail;
+
+	@media (min-width: $bp-compact) {
+		display: none;
+	}
+}
+
+.clouansp-mode {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+
+	@media (max-width: #{$bp-compact - 1px}) {
+		flex-direction: column;
+	}
+
+	// Filled by another bundle: its panel and canvas take part in the layout.
+	&__slot {
+		display: contents;
+	}
+
+	// Modes without a canvas.
+	&__page {
+		flex: 1;
+		min-width: 0;
+		padding: $gutter;
+		overflow-y: auto;
+	}
+}
+
+// ── Side panel ───────────────────────────────────────────────────────────────
+// The settings, a list, or the details of the item opened from it.
+
+.clouansp-panel {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	width: var(--clouansp-panel);
+	border-inline-end: $row-line;
+	background: $color-surface;
+	box-sizing: border-box;
+
+	@media (max-width: #{$bp-compact - 1px}) {
+		width: 100%;
+		border-inline-end: 0;
+		border-block-end: $row-line;
+	}
+
+	&__header,
+	&__footer {
+		display: flex;
+		align-items: center;
+		flex-shrink: 0;
+		gap: $space-05;
+		min-height: 56px;
+		padding: $space-05 fluid(12px, 16px);
+		box-sizing: border-box;
+	}
+
+	&__header {
+		border-block-end: $row-line;
+
+		// The action of the list, such as "Add object".
+		> .is-primary {
+			margin-inline-start: auto;
+		}
+	}
+
+	&__footer {
+		border-block-start: $row-line;
+
+		@media (max-width: #{$bp-compact - 1px}) {
+			position: sticky;
+			inset-block-end: 0;
+			z-index: 10; // above the handles of range sliders
+			background: $color-surface;
+		}
+	}
+
+	&__title {
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 20px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+
+		&:focus-visible {
+
+			@include focus-ring(2px);
+		}
+
+		&:has(> .clouansp-panel__kind) {
+			flex: 1;
+			font-size: 14px;
+		}
+	}
+
+	&__kind {
+		display: block;
+		font-size: 12px;
+		font-weight: 400;
+		line-height: 16px;
+		color: $color-text-muted;
+	}
+
+	&__count,
+	&__state {
+		font-size: 12px;
+		color: $color-text-muted;
+	}
+
+	&__body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	&__search {
+		padding: $space-07 fluid(12px, 16px) $space-05;
+	}
+
+	&__note {
+		padding: $space-05 fluid(12px, 16px) $space-10;
+	}
+
+	&__save.components-button {
+		margin-inline-start: auto;
+	}
+}
+
+// ── Canvas side ──────────────────────────────────────────────────────────────
+
+.clouansp-stage {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+
+	&__canvas {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+	}
+
+	&__hint {
+		display: flex;
+		align-items: center;
+		flex-shrink: 0;
+		gap: $space-05;
+		min-height: 48px;
+		padding: $space-05 $gutter;
+		border-block-start: $row-line;
+		background: $color-surface;
+		box-sizing: border-box;
+		font-size: 12px;
+		line-height: 18px;
+		color: $color-text-soft;
+
+		> svg {
+			flex-shrink: 0;
+			fill: currentcolor;
+		}
+
+		p {
+			flex: 1;
+			margin: 0;
+			font-size: inherit;
+		}
+	}
+}
+
+// ── Fields ───────────────────────────────────────────────────────────────────
+
+.clouansp-editor,
+.clouansp-dialog,
+.clouansp-tool-popover {
+	// Before WordPress 7.0 every control brings its own bottom margin. The
+	// grids below set the distance instead.
+	.components-base-control,
+	.components-base-control__field {
+		margin-block-end: 0;
+	}
+
+	.components-base-control__label,
+	// Core repeats its own class three times.
+	.components-input-control__label.components-input-control__label.components-input-control__label,
+	.clouansp-segmented legend,
+	.clouansp-check-group legend,
+	.clouansp-presets__label,
+	.clouansp-image-field__label {
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.4;
+		letter-spacing: 0;
+		text-transform: none;
+		color: $color-text;
+	}
+
+	.components-base-control__help {
+		margin-block: $space-02 0;
+	}
+
+	textarea {
+		width: 100%;
+	}
+
+	// WordPress 7.2 does not mirror the arrow of a select.
+	[dir="rtl"] & {
+
+		.components-select-control__input.components-select-control__input {
+			padding-inline: $space-05 26px;
+		}
+
+		.components-select-control__input + .components-input-control__suffix > div {
+			inset-inline: auto 0;
+		}
+	}
+}
+
+.clouansp-fields {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: $space-10 $space-07;
+
+	> * {
+		grid-column: 1 / -1;
+		min-width: 0;
+	}
+
+	> .clouansp-half {
+		grid-column: auto;
+	}
+}
+
+.clouansp-unit {
+	white-space: nowrap;
+	font-size: 12px;
+	color: $color-text-muted;
+}
+
+// Fieldset with a visible legend and a column of checkboxes.
+.clouansp-check-group {
+	display: grid;
+	gap: $space-05;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	legend {
+		margin-block-end: $space-05;
+		padding: 0;
+	}
+}
+
+.clouansp-segmented {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	legend {
+		margin-block-end: $space-05;
+		padding: 0;
+	}
+
+	&__options {
+		display: flex;
+		border: 1px solid $color-border-control;
+		border-radius: $radius;
+		background: $color-surface;
+	}
+
+	&__option {
+		position: relative;
+		display: flex;
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+		gap: $space-02;
+		min-width: 0;
+		min-height: 38px;
+		padding: $space-02 $space-05;
+		box-sizing: border-box;
+		font-size: 12px;
+		line-height: 1.3;
+		text-align: center;
+		color: $color-text-soft;
+		cursor: pointer;
+
+		& + & {
+			border-inline-start: $row-line;
+		}
+
+		// Covers the whole segment, so it takes the click and the focus.
+		input[type="radio"] {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			margin: 0;
+			opacity: 0;
+			cursor: pointer;
+		}
+
+		svg {
+			flex-shrink: 0;
+			fill: currentcolor;
+		}
+
+		&:hover {
+			color: $color-text;
+		}
+
+		&:has(input:checked) {
+			background: $color-surface-selected;
+			box-shadow: inset 0 0 0 1px $color-accent;
+			color: $color-accent;
+		}
+
+		&:has(input:focus-visible) {
+
+			@include focus-ring(1px);
+		}
+	}
+}
+
+.clouansp-image-field {
+	display: grid;
+	justify-items: start;
+	gap: $space-05;
+
+	&__preview {
+		width: auto;
+		max-width: 100%;
+		max-height: 120px;
+		border: $row-line;
+		border-radius: $radius;
+		background: $color-surface-subtle;
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: $space-05;
+	}
+}
+
+// A field with a button beside it, both on the same baseline.
+.clouansp-inline-add {
+	display: flex;
+	align-items: flex-end;
+	gap: $space-05;
+
+	.components-base-control {
+		flex: 1;
+	}
+}
+
+// A checkbox that brings up its own field.
+.clouansp-override {
+	display: grid;
+	gap: $space-05;
+}
+
+.clouansp-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: $space-02;
+
+	&__label {
+		width: 100%;
+		margin-block-end: $space-02;
+	}
+}
+
+// ── Sections of a form ───────────────────────────────────────────────────────
+
+.clouansp-section.components-panel__body {
+	border-block-start: 0;
+	border-block-end: $row-line;
+
+	&:last-child {
+		border-block-end: 0;
+	}
+
+	> .components-panel__body-title {
+		margin-block-end: 0;
+	}
+
+	> .clouansp-fields {
+		padding-block-start: $space-05;
+	}
+}
+
+// ── Pages: a heading, a sentence and a table ─────────────────────────────────
+
+.clouansp-page {
+
+	&__header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: $space-10;
+		margin-block-end: $space-10;
+
+		// The help text wraps, so the buttons stay next to the heading.
+		> div:first-child {
+			flex: 1 1 240px;
+		}
+
+		h2 {
+			margin: 0 0 $space-02;
+			font-size: fluid(18px, 20px);
+			font-weight: 600;
+			line-height: 1.3;
+		}
+
+		.clouansp-help {
+			font-size: 13px;
+		}
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: $space-05;
+	}
+
+	&__empty {
+		margin: 0;
+		padding: $space-20;
+		border: $row-line;
+		border-radius: $radius;
+		background: $color-surface;
+		text-align: center;
+		color: $color-text-muted;
+	}
+}
+
+.clouansp-table-wrap {
+	overflow-x: auto;
+	border: $row-line;
+	border-radius: $radius;
+	background: $color-surface;
+}
+
+.clouansp-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+
+	th,
+	td {
+		padding: $space-05 $space-07;
+		border-block-end: 1px solid $color-border-subtle;
+		text-align: start;
+		vertical-align: middle;
+	}
+
+	th {
+		padding-block: $space-07;
+		border-block-end: $row-line;
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: $color-text-muted;
+	}
+
+	tbody tr:last-child td {
+		border-block-end: 0;
+	}
+
+	&__title,
+	&__path,
+	&__next {
+		display: flex;
+		align-items: center;
+		gap: $space-05;
+	}
+
+	&__title {
+		font-weight: 600;
+	}
+
+	&__next {
+		gap: $space-02;
+	}
+
+	a svg {
+		vertical-align: text-bottom;
+		fill: currentcolor;
+	}
+
+	.clouansp-table__actions {
+		width: 1%;
+		text-align: end;
+		white-space: nowrap;
+
+		.components-button {
+			vertical-align: middle;
+		}
+	}
+}
+
+// ── Lists of map items ───────────────────────────────────────────────────────
+
+.clouansp-list {
+	margin: 0;
+	padding: $space-02 0;
+	list-style: none;
+
+	&__row {
+		display: flex;
+		align-items: center;
+		min-height: 40px;
+		margin: 0;
+		padding-inline-end: $space-05;
+
+		&:hover {
+			background: $color-surface-subtle;
+		}
+
+		&.is-selected {
+			background: $color-surface-selected;
+			box-shadow: inset 3px 0 0 $color-accent;
+
+			[dir="rtl"] & {
+				box-shadow: inset -3px 0 0 $color-accent;
+			}
+		}
+	}
+
+	&__main {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: $space-05;
+		min-width: 0;
+		min-height: 40px;
+		padding: 0;
+		padding-inline-start: fluid(12px, 16px);
+		border: 0;
+		background: none;
+		font-size: 13px;
+		text-align: start;
+		color: inherit;
+		cursor: pointer;
+
+		&:focus-visible {
+
+			@include focus-ring(-2px);
+		}
+	}
+
+	&__icon {
+		flex-shrink: 0;
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
+	}
+
+	&__title {
+		overflow: hidden;
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	&__meta {
+		flex-shrink: 0;
+		margin-inline-start: auto;
+		padding-inline: $space-05;
+		font-size: 12px;
+		color: $color-text-muted;
+	}
+}
+
+.clouansp-list-empty {
+	margin: $space-07 fluid(12px, 16px);
+	padding: $space-15 $space-10;
+	border: 1px dashed $color-border;
+	border-radius: $radius;
+	text-align: center;
+	color: $color-text-muted;
+}
+
+.clouansp-dot {
+	flex-shrink: 0;
+	width: 12px;
+	height: 12px;
+	border: 1px solid rgba(0, 0, 0, 0.18);
+	border-radius: $radius-full;
+	box-sizing: border-box;
+
+	&--square {
+		border-radius: $radius;
+	}
+}
+
+// ── Zoomable canvas ──────────────────────────────────────────────────────────
+// The control wears the colors the user chose for the published map.
+
+.clouansp-canvas-zoom {
+	// Room below the canvas, so the toolbar does not hide its lower edge.
+	--clouansp-tools: 0px; // stylelint-disable-line length-zero-no-unit -- calc() needs the unit
+
+	position: relative;
+	width: 100%;
+	height: 100%;
+
+	&:has(> .clouansp-tools) {
+		--clouansp-tools: 80px;
+	}
+
+	&__controls {
+		position: absolute;
+		inset-block-start: $space-07;
+		inset-inline-end: $space-07;
+		z-index: 20;
+		display: grid;
+		justify-items: center;
+		padding: $space-02;
+		border-radius: $radius-float;
+		background: var(--clouansp-map-zoom-main, #{$color-surface});
+		box-shadow: $shadow-float;
+		color: var(--clouansp-map-zoom-accent, #{$color-text});
+
+		.components-button.has-icon,
+		.components-button.has-icon:hover:not(:disabled) {
+			color: inherit;
+		}
+
+		.components-button:hover:not(:disabled) {
+			background: color-mix(in srgb, currentcolor 12%, transparent);
+		}
+	}
+
+	&__value {
+		padding-block: $space-02;
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	&__scroll {
+		height: 100%;
+		overflow: auto;
+
+		@media (max-width: #{$bp-compact - 1px}) {
+			max-height: 80vh;
+		}
+
+		&:focus-visible,
+		.is-repositioning & {
+
+			@include focus-ring(-2px);
+		}
+	}
+
+	&__inner {
+		min-width: 100%;
+		padding-block-end: var(--clouansp-tools);
+
+		canvas {
+			display: block;
+			width: 100%;
+			height: auto;
+		}
+	}
+
+	&.is-fullscreen {
+		position: fixed;
+		inset: 0;
+		z-index: 99990;
+		width: auto;
+		padding: $space-15;
+		background: rgba(0, 0, 0, 0.92);
+	}
+
+	// Beside the infobox drawer of the preview.
+	&:has(> .clouansp-infobox-drawer) &__controls {
+
+		@media (min-width: $bp-compact) {
+			inset-inline-end: calc(var(--clouansp-panel) + #{$space-07});
+		}
+	}
+
+	&.is-fullscreen &__controls {
+		inset-block-start: 34px;
+		inset-inline-end: 34px;
+	}
+
+	&.is-fullscreen &__scroll {
+		display: flex;
+		width: 100%;
+		height: 100%;
+		max-height: none;
+		border: 0;
+		background: transparent;
+	}
+
+	&.is-fullscreen &__inner {
+		margin: auto; // centers when smaller, stays scrollable when zoomed
+	}
+
+	// At 100% the map fits the screen like a lightbox image; zoomed state
+	// keeps the width-driven scaling (max-height would distort it there).
+	&.is-fullscreen:not(.clouansp-canvas-zoom--zoomed) &__inner {
+		width: auto;
+		min-width: 0;
+
+		canvas {
+			width: auto;
+			max-width: calc(100vw - #{$space-15 * 2});
+			max-height: calc(100vh - #{$space-15 * 2} - var(--clouansp-tools));
+		}
+	}
+}
+
+body.clouansp-canvas-fullscreen-open {
+	overflow: hidden;
+}
+
+// Core shows a pressed button in black.
+.clouansp-tools .components-button.is-pressed,
+.clouansp-tools .components-button[aria-expanded="true"],
+.clouansp-table .components-button.is-pressed {
+
+	&,
+	&:hover:not(:disabled) {
+		background: $color-surface-selected;
+		color: $color-accent;
+	}
+}
+
+.clouansp-float {
+	border-radius: $radius-float;
+	background: $color-surface;
+	box-shadow: $shadow-float;
+}
+
+.clouansp-tools,
+.clouansp-canvas-banner {
+	position: absolute;
+	inset-inline: $space-05;
+	z-index: 20;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: $space-02;
+	width: fit-content;
+	margin-inline: auto;
+	padding: $space-05;
+	box-sizing: border-box;
+}
+
+.clouansp-tools {
+	inset-block-end: $space-07;
+
+	.is-fullscreen > & {
+		inset-block-end: $space-15;
+	}
+
+	.components-button {
+		border-radius: $radius;
+	}
+
+	// The labels say it all; without the icons they fit in one row.
+	@media (min-width: $bp-compact) and (max-width: 1279px) {
+
+		.components-button.has-text {
+			padding-inline: $space-05;
+
+			svg {
+				display: none;
+			}
+		}
+	}
+
+	&__heading {
+		padding-inline: $space-05;
+		color: $color-text-muted;
+	}
+
+	&__divider {
+		width: 1px;
+		height: 24px;
+		margin-inline: $space-05;
+		background: $color-border;
+	}
+}
+
+.clouansp-canvas-banner {
+	inset-block-start: $space-07;
+	gap: $space-05;
+	max-width: calc(100% - 128px); // clear of the zoom control
+	padding: $space-07;
+
+	svg {
+		flex-shrink: 0;
+		fill: $color-accent;
+	}
+
+	span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.clouansp-tool-popover .components-popover__content {
+	width: 280px;
+	padding: $space-10;
+	border-radius: $radius-float;
+	box-sizing: border-box;
+
+	h2 {
+		margin: 0 0 $space-07;
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.4;
+	}
+}
+
+// ── Shortcuts ────────────────────────────────────────────────────────────────
+
+.clouansp-stage__shortcuts.components-button {
+	flex-shrink: 0;
+	margin-inline-start: auto;
+	font-size: inherit;
+	text-decoration: none;
+}
+
+.clouansp-shortcuts {
+
+	h2 {
+		margin: 0;
+		padding-block-end: $space-05;
+		border-block-end: $row-line;
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.4;
+	}
+
+	dl {
+		margin: 0;
+	}
+
+	dl > div {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: $space-07;
+		min-height: 36px;
+		padding-block: $space-02;
+		border-block-end: 1px solid $color-border-subtle;
+		box-sizing: border-box;
+	}
+
+	dd {
+		display: flex;
+		flex-shrink: 0;
+		gap: $space-02;
+		margin: 0;
+	}
+
+	kbd {
+		min-width: 24px;
+		margin: 0;
+		padding: 2px $space-05;
+		border: 1px solid $color-border;
+		border-radius: $radius;
+		background: $color-surface-subtle;
+		box-sizing: border-box;
+		font-family: inherit;
+		font-size: 12px;
+		line-height: 18px;
+		text-align: center;
+	}
+}
+
+// ── Dialogs ──────────────────────────────────────────────────────────────────
+
+.clouansp-dialog.components-modal__frame {
+	border-radius: $radius-float;
+
+	@media (min-width: 600px) {
+		width: 520px;
+		max-width: calc(100vw - #{$space-20 * 2});
+
+		&.clouansp-dialog--small {
+			width: 480px;
+		}
+
+		&.clouansp-dialog--medium-wide {
+			width: 560px;
+		}
+
+		&.clouansp-dialog--large {
+			width: 760px;
+		}
+	}
+
+	.components-modal__header-heading {
+		font-size: 20px;
+		font-weight: 600;
+	}
+
+	// Core made this the box that scrolls. Its display, height and overflow
+	// stay as they are; without the bottom padding the bar below sits flush.
+	.components-modal__content {
+		padding-block-end: 0;
+	}
+
+	// Its side padding differs between WordPress versions, and the bar below
+	// has to reach the edges.
+	.components-modal__header,
+	.components-modal__content {
+		padding-inline: $space-15;
+	}
+}
+
+.clouansp-dialog {
+
+	&__body {
+		display: grid;
+		gap: $space-15;
+		padding-block-end: $space-15;
+	}
+
+	&__columns {
+		display: grid;
+		gap: $space-15;
+		align-items: start;
+
+		@media (min-width: 782px) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: $space-20;
+		}
+
+		> div {
+			display: grid;
+			gap: $space-15;
+			min-width: 0;
+		}
+	}
+
+	&__group {
+		min-width: 0;
+
+		h2 {
+			margin: 0 0 $space-07;
+			font-size: 13px;
+			font-weight: 600;
+			line-height: 1.4;
+			color: $color-text;
+		}
+
+		> .clouansp-help {
+			margin-block-start: $space-07;
+		}
+	}
+
+	// Always in reach while the form scrolls.
+	&__footer {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: 10; // above the handles of range sliders
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: $space-05;
+		margin-inline: -#{$space-15};
+		padding: $space-10 $space-15;
+		border-block-start: $row-line;
+		background: $color-surface;
+	}
+
+	&__secondary {
+		margin-inline-end: auto;
+	}
+
+	&__error {
+		width: 100%;
+
+		.clouansp-callout {
+			margin: 0;
+		}
+	}
+}

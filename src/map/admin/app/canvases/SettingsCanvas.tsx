@@ -1,29 +1,25 @@
 import { useRef, useEffect } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { drawMapCanvas } from '../../canvas';
+import type { ReactNode } from 'react';
+import { paintMap, settingsToDrawState } from '../../canvas';
+import CanvasZoomWrap from '../../../../shared/admin/CanvasZoomWrap';
 import type { MapSettings } from '../../../types';
 
 interface Props {
 	settings: MapSettings;
+	/** Floats on the canvas. */
+	overlay?: ReactNode;
 }
 
-export default function SettingsCanvas( { settings }: Props ) {
+export default function SettingsCanvas( { settings, overlay }: Props ) {
 	const canvasRef = useRef< HTMLCanvasElement >( null );
 
 	useEffect( () => {
 		const canvas = canvasRef.current;
-		if ( ! canvas ) return;
-		drawMapCanvas( canvas, {
-			width: settings.width,
-			aspectRatio: settings.aspectRatio,
-			bgType: settings.bgType,
-			bgColor: settings.bgColor,
-			bgImageUrl: settings.bgImageUrl,
-			imgUrl: settings.imageUrl,
-			imageX: settings.imageX,
-			imageY: settings.imageY,
-			imageW: settings.imageW,
-		} );
+		if ( ! canvas ) {
+			return;
+		}
+		void paintMap( canvas, settingsToDrawState( settings ) );
 	}, [
 		settings.width,
 		settings.aspectRatio,
@@ -37,9 +33,11 @@ export default function SettingsCanvas( { settings }: Props ) {
 	] );
 
 	return (
-		<div className="clouansp-settings-canvas">
+		<CanvasZoomWrap
+			label={ __( 'Preview of the map', 'clouds-and-spaceships' ) }
+			overlay={ overlay }
+		>
 			<canvas ref={ canvasRef } />
-			<p className="description">{ __( 'Canvas base live preview.', 'clouds-and-spaceships' ) }</p>
-		</div>
+		</CanvasZoomWrap>
 	);
 }

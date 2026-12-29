@@ -61,6 +61,12 @@ function clouansp_story_suite_register_routes(): void {
 		'permission_callback' => 'clouansp_story_suite_api_can_manage',
 	]);
 
+	register_rest_route($ns, '/maps/(?P<id>\d+)/data', [
+		'methods'             => 'GET',
+		'callback'            => 'clouansp_story_suite_api_get_map_data',
+		'permission_callback' => 'clouansp_story_suite_api_can_manage',
+	]);
+
 	register_rest_route($ns, '/stories/(?P<id>\d+)/nodes', [
 		'methods'             => 'POST',
 		'callback'            => 'clouansp_story_suite_api_create_node',
@@ -185,8 +191,12 @@ function clouansp_story_suite_layer_visible(int $story_id, string $meta_key): bo
  * Thin adapter over the public clouansp_map_suite_get_map_data() — the story code
  * never reads the clouansp_map_* tables or meta directly.
  *
- * @param bool $resolve_infoboxes Attach 'infoboxResolved' to clickable
- *                                objects/areas (frontend rendering only).
+ * 'infobox_data' of an area and 'infobox_resolved' keep the key and shape they
+ * have on the map page, because the same scripts read them (map-geometry.ts and
+ * map-infobox.js).
+ *
+ * @param bool $resolve_infoboxes Attach 'infobox_resolved' to objects, areas and
+ *                                labels (frontend rendering only).
  */
 function clouansp_story_suite_get_map_render_data(int $map_id, bool $resolve_infoboxes = false): ?array {
 	$map = clouansp_map_suite_get_map_data($map_id, [
@@ -199,25 +209,14 @@ function clouansp_story_suite_get_map_render_data(int $map_id, bool $resolve_inf
 		return null;
 	}
 
-	$to_infobox = static function (array $row): ?array {
-		$r = $row['infobox_resolved'] ?? null;
-		if (! $r || ! ($r['title'] || $r['content'] || $r['image_url'])) {
-			return null;
-		}
-		return [
-			'title'    => $r['title'],
-			'content'  => $r['content'],
-			'imageUrl' => $r['image_url'],
-			'postUrl'  => $r['post_url'],
-		];
-	};
+	$infobox = static fn(array $row): array => array_intersect_key($row, ['infobox_resolved' => true]);
 
-	$objects = array_map(function (array $row) use ($to_infobox): array {
+	$objects = array_map(function (array $row) use ($infobox): array {
 		$icon_url = '';
 		if (! empty($row['icon_image_id'])) {
 			$icon_url = (string) (wp_get_attachment_image_url((int) $row['icon_image_id'], 'thumbnail') ?: '');
 		}
-		$obj = [
+		return [
 			'id'           => (int) $row['id'],
 			'x'            => (int) $row['x'],
 			'y'            => (int) $row['y'],
@@ -225,31 +224,25 @@ function clouansp_story_suite_get_map_render_data(int $map_id, bool $resolve_inf
 			'iconUrl'      => $icon_url,
 			'iconMime'     => $icon_url ? $row['icon_mime'] : '',
 			'canvasStyles' => $row['canvas_styles'] ?: null,
-		];
-		if ($ib = $to_infobox($row)) {
-			$obj['infoboxResolved'] = $ib;
-		}
-		return $obj;
+		] + $infobox($row);
 	}, $map['objects']);
 
-	$areas = array_map(function (array $row) use ($to_infobox): array {
-		$area = [
+	$areas = array_map(static function (array $row) use ($infobox): array {
+		return [
 			'id'           => (int) $row['id'],
 			'title'        => $row['title'],
+			// Its infobox title names an area on the canvas.
+			'infobox_data' => ['title' => ((array) $row['infobox_data'])['title'] ?? ''],
 			'shapeType'    => $row['shape_type'],
 			'nodes'        => $row['nodes'] ?: [],
 			'canvasStyles' => $row['canvas_styles'] ?: null,
-		];
-		if ($ib = $to_infobox($row)) {
-			$area['infoboxResolved'] = $ib;
-		}
-		return $area;
+		] + $infobox($row);
 	}, $map['areas']);
 
 	// Labels carry canvas pixel coordinates like objects, and the same
 	// placement/offset model the map block draws them with.
-	$labels = array_map(function (array $row) use ($to_infobox): array {
-		$label = [
+	$labels = array_map(static function (array $row) use ($infobox): array {
+		return [
 			'id'           => (int) $row['id'],
 			'text'         => $row['text'],
 			'x'            => (int) $row['x'],
@@ -258,11 +251,7 @@ function clouansp_story_suite_get_map_render_data(int $map_id, bool $resolve_inf
 			'offsetX'      => (int) $row['offset_x'],
 			'offsetY'      => (int) $row['offset_y'],
 			'canvasStyles' => $row['canvas_styles'] ?: null,
-		];
-		if ($ib = $to_infobox($row)) {
-			$label['infoboxResolved'] = $ib;
-		}
-		return $label;
+		] + $infobox($row);
 	}, $map['labels'] ?? []);
 
 	// MasterMap child regions in the same camelCase shape as objects/areas, so
@@ -283,6 +272,7 @@ function clouansp_story_suite_get_map_render_data(int $map_id, bool $resolve_inf
 	return [
 		'id'          => $map_id,
 		'title'       => $map['title'],
+		'status'      => $map['status'],
 		'width'       => $map['width'],
 		'aspectRatio' => $map['aspect_ratio'],
 		'bgType'      => $map['bg_type'],
@@ -432,7 +422,6 @@ function clouansp_story_suite_api_get_story_data(WP_REST_Request $req): WP_REST_
 	$line_color         = (string) (get_post_meta($story_id, '_clouansp_story_line_color', true)         ?: '#ffffff');
 	$line_width         = (float)  (get_post_meta($story_id, '_clouansp_story_line_width', true)         ?: 3.0);
 	$line_style         = (string) (get_post_meta($story_id, '_clouansp_story_line_style', true)         ?: 'solid');
-	$start_node         = (int)    get_post_meta($story_id, '_clouansp_story_start_node_id', true);
 	// Unset meta reads as '', which means "on" — only an explicit '0' hides
 	// a layer.
 	$show_areas         = clouansp_story_suite_layer_visible($story_id, '_clouansp_story_show_areas');
@@ -496,15 +485,15 @@ function clouansp_story_suite_api_get_story_data(WP_REST_Request $req): WP_REST_
 	return new WP_REST_Response([
 		'story' => [
 			'id'               => $story_id,
-			'title'            => $story->post_title,
-			'description'      => $story->post_excerpt,
+			'title'            => clouansp_map_suite_editable_text($story->post_title),
+			'description'      => clouansp_map_suite_editable_text($story->post_excerpt),
 			'status'           => $story->post_status,
 			'mapId'            => $map_id ?: null,
 			'mapTitle'         => $map_data ? $map_data['title'] : '',
 			'lineColor'        => $line_color,
 			'lineWidth'        => $line_width,
 			'lineStyle'        => $line_style,
-			'startNodeId'      => $start_node ?: null,
+			'startNodeId'      => clouansp_story_suite_start_node_id($story_id, $raw_nodes),
 			'viewUrl'          => $view_url,
 			'thumbnailId'      => $thumb_id ?: null,
 			'thumbnailUrl'     => $thumb_url,
@@ -528,6 +517,21 @@ function clouansp_story_suite_api_get_story_data(WP_REST_Request $req): WP_REST_
 	], 200);
 }
 
+/**
+ * A map as the story canvas draws it, for a map that was just picked and is not
+ * saved with the story yet. The map routes answer 403 to users who only manage
+ * stories, so they cannot stand in.
+ */
+function clouansp_story_suite_api_get_map_data(WP_REST_Request $req): WP_REST_Response|WP_Error {
+	$map  = clouansp_story_suite_get_story_map((int) $req['id']);
+	$data = $map ? clouansp_story_suite_get_map_render_data($map->ID) : null;
+
+	if (! $data) {
+		return new WP_Error('not_found', __('Map not found.', 'clouds-and-spaceships'), ['status' => 404]);
+	}
+	return new WP_REST_Response($data, 200);
+}
+
 function clouansp_story_suite_api_get_map_stories(WP_REST_Request $req): WP_REST_Response {
 	$map_id  = (int) $req['id'];
 	// Reverse lookup of the stories built on one map: a single-clause query on
@@ -546,41 +550,57 @@ function clouansp_story_suite_api_get_map_stories(WP_REST_Request $req): WP_REST
 		'update_post_term_cache' => false,
 	]);
 
-	// One aggregated count query instead of one COUNT per story.
-	$node_counts = [];
-	if ($stories) {
-		global $wpdb;
-		$story_ids    = array_map(fn(WP_Post $s): int => $s->ID, $stories);
-		$placeholders = implode(',', array_fill(0, count($story_ids), '%d'));
-		// $placeholders is built from array_fill(..., '%d') and every id is passed
-		// to prepare(), so the IN() list is fully parameterised.
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-				"SELECT story_id, COUNT(*) AS n FROM {$wpdb->prefix}clouansp_story_nodes WHERE story_id IN ($placeholders) GROUP BY story_id",
-				...$story_ids
-			),
-			ARRAY_A
-		) ?: [];
-		foreach ($rows as $row) {
-			$node_counts[(int) $row['story_id']] = (int) $row['n'];
-		}
-	}
+	$story_ids   = array_map(fn(WP_Post $s): int => $s->ID, $stories);
+	$node_counts = clouansp_story_suite_count_per_story('clouansp_story_nodes', $story_ids);
+	$path_counts = clouansp_story_suite_count_per_story('clouansp_story_paths', $story_ids);
 
-	$result = array_map(function (WP_Post $s) use ($node_counts): array {
+	$result = array_map(function (WP_Post $s) use ($node_counts, $path_counts): array {
 		return [
 			'id'         => $s->ID,
-			'title'      => $s->post_title ?: __('(no title)', 'clouds-and-spaceships'),
+			'title'      => clouansp_map_suite_plain_text($s->post_title) ?: __('(no title)', 'clouds-and-spaceships'),
 			'status'     => $s->post_status,
 			'nodeCount'  => $node_counts[$s->ID] ?? 0,
+			'pathCount'  => $path_counts[$s->ID] ?? 0,
 			'editUrl'    => add_query_arg(
 				['page' => CLOUANSP_STORY_PAGE_EDITOR, 'story_id' => $s->ID],
 				admin_url('admin.php')
 			),
+			'viewUrl'    => in_array($s->post_status, ['publish', 'private'], true)
+				? (string) (get_permalink($s) ?: '')
+				: '',
 		];
 	}, $stories);
 
 	return new WP_REST_Response($result, 200);
+}
+
+/**
+ * How many rows each story has in one of the story tables: one aggregated
+ * query instead of one COUNT per story.
+ *
+ * @param string $table     Table name without the site prefix.
+ * @param int[]  $story_ids
+ * @return array<int, int> Story ID => number of rows. Stories without rows are missing.
+ */
+function clouansp_story_suite_count_per_story(string $table, array $story_ids): array {
+	if (! $story_ids) {
+		return [];
+	}
+
+	global $wpdb;
+	$placeholders = implode(',', array_fill(0, count($story_ids), '%d'));
+	// $placeholders is built from array_fill(..., '%d') and every id is passed
+	// to prepare(), so the IN() list is fully parameterised.
+	$rows = $wpdb->get_results(
+		$wpdb->prepare(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+			"SELECT story_id, COUNT(*) AS n FROM %i WHERE story_id IN ($placeholders) GROUP BY story_id",
+			array_merge([$wpdb->prefix . $table], $story_ids)
+		),
+		ARRAY_A
+	) ?: [];
+
+	return array_map('intval', array_column($rows, 'n', 'story_id'));
 }
 
 // ── Node endpoints ────────────────────────────────────────────────────────────
@@ -789,7 +809,7 @@ function clouansp_story_suite_api_delete_node(WP_REST_Request $req): WP_REST_Res
 
 	$node_id = (int) $req['id'];
 	$row     = $wpdb->get_row(
-		$wpdb->prepare("SELECT id FROM {$wpdb->prefix}clouansp_story_nodes WHERE id = %d", $node_id)
+		$wpdb->prepare("SELECT id, story_id FROM {$wpdb->prefix}clouansp_story_nodes WHERE id = %d", $node_id)
 	);
 
 	if (! $row) {
@@ -814,6 +834,10 @@ function clouansp_story_suite_api_delete_node(WP_REST_Request $req): WP_REST_Res
 
 	if ($deleted === false) {
 		return new WP_Error('db_error', __('Could not delete node.', 'clouds-and-spaceships'), ['status' => 500]);
+	}
+
+	if ((int) get_post_meta((int) $row->story_id, '_clouansp_story_start_node_id', true) === $node_id) {
+		update_post_meta((int) $row->story_id, '_clouansp_story_start_node_id', 0);
 	}
 
 	return new WP_REST_Response(['deleted' => true, 'id' => $node_id], 200);
@@ -1006,8 +1030,8 @@ function clouansp_story_suite_api_search_substories(WP_REST_Request $req): WP_RE
 		$thumb_id = (int) get_post_thumbnail_id($p->ID);
 		return [
 			'id'           => $p->ID,
-			'title'        => $p->post_title ?: __('(no title)', 'clouds-and-spaceships'),
-			'excerpt'      => $p->post_excerpt,
+			'title'        => clouansp_map_suite_plain_text($p->post_title) ?: __('(no title)', 'clouds-and-spaceships'),
+			'excerpt'      => clouansp_map_suite_plain_text($p->post_excerpt),
 			'status'       => $p->post_status,
 			'thumbnailUrl' => $thumb_id ? (wp_get_attachment_image_url($thumb_id, 'thumbnail') ?: '') : '',
 			'editUrl'      => (string) (get_edit_post_link($p->ID, 'raw') ?: ''),
@@ -1078,9 +1102,6 @@ function clouansp_story_suite_api_create_path(WP_REST_Request $req): WP_REST_Res
 	$m_icon   = (int) ($req->get_param('marker_icon_id') ?? 0);
 	$m_off_x  = (float) ($req->get_param('marker_icon_offset_x') ?? 0.0);
 	$m_off_y  = (float) ($req->get_param('marker_icon_offset_y') ?? -30.0);
-
-	$allowed_types = ['ring', 'icon'];
-	if (! in_array($m_type, $allowed_types, true)) $m_type = 'ring';
 
 	$wpdb->insert(
 		$wpdb->prefix . 'clouansp_story_paths',

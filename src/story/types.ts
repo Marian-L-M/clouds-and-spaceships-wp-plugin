@@ -23,6 +23,9 @@ export interface ClouanspStoryEditorGlobal {
 	overviewUrl:     string;
 	viewUrl:         string;
 	substoryBaseUrl: string;
+	/** Map a new story starts with, chosen in the map editor. */
+	presetMapId: number | null;
+	presetMapTitle: string;
 }
 
 export interface ClouanspStorySuiteGlobal {
@@ -128,7 +131,6 @@ export interface StorySettings {
 	lineWidth:       number;
 	lineStyle:       LineStyle;
 	startNodeId:     number | null;
-	viewUrl:         string;
 	thumbnailId:     number | null;
 	thumbnailUrl:    string;
 	description:     string;
@@ -163,6 +165,7 @@ export interface MapObjectRef {
 export interface MapAreaRef {
 	id:           number;
 	title:        string;
+	infobox_data: { title: string };
 	shapeType:    'POLYGON' | 'BEZIER' | 'CIRCLE' | 'RECTANGLE';
 	nodes:        Array<{ x: number; y: number }>;
 	canvasStyles: AreaCanvasStyles | null;
@@ -192,7 +195,9 @@ export interface MapLabelRef {
 export interface MapRenderData {
 	id:          number;
 	title:       string;
+	status:      string;
 	width:       number;
+	/** Width ÷ height. Use mapCanvasHeight() to get the height. */
 	aspectRatio: number;
 	bgType:      'color' | 'image';
 	bgColor:     string;

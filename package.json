@@ -1,6 +1,6 @@
 {
 	"name": "clouds-and-spaceships",
-	"version": "1.0.0",
+	"version": "2.0.0",
 	"description": "Wiki articles and glossary, interactive canvas maps, and branching stories for the Clouds and Spaceships platform.",
 	"author": "Marian Maschke",
 	"license": "GPL-2.0-or-later",
@@ -16,7 +16,10 @@
 		"lint:js": "wp-scripts lint-js",
 		"lint:ts": "tsc --noEmit",
 		"packages-update": "wp-scripts packages-update",
-		"plugin-zip": "wp-scripts plugin-zip"
+		"plugin-zip": "wp-scripts plugin-zip",
+		"env": "wp-env",
+		"test:php:setup": "wp-env start && wp-env run tests-cli --env-cwd=wp-content/plugins/clouds-and-spaceships composer install",
+		"test:php": "wp-env run tests-cli --env-cwd=wp-content/plugins/clouds-and-spaceships vendor/bin/phpunit"
 	},
 	"dependencies": {
 		"@wordpress/api-fetch": "latest",
@@ -35,6 +38,7 @@
 	"devDependencies": {
 		"@types/react": "^19.2.15",
 		"@types/react-dom": "^19.2.3",
+		"@wordpress/env": "^12.3.0",
 		"@wordpress/scripts": "^31.8.0",
 		"ajv": "^8.17.1",
 		"typescript": "^6.0.3"

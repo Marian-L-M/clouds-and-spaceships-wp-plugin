@@ -1,7 +1,7 @@
 import { loadImage } from './utils';
-import type { DrawState, MapSettings, MapObject, MapArea, CanvasPoint, DrawAreaFn, DrawObjectFn } from '../types';
+import type { DrawState, MapSettings, CanvasPoint } from '../types';
 
-export async function drawMapCanvas(
+async function drawMapCanvas(
 	canvasEl: HTMLCanvasElement,
 	state: DrawState,
 ): Promise<void> {
@@ -37,6 +37,59 @@ export async function drawMapCanvas(
 	}
 }
 
+interface Painter {
+	started: number;
+	shown: number;
+	/** Hidden canvas of the last drawing, to use again. */
+	spare: HTMLCanvasElement | null;
+}
+
+const painters = new WeakMap< HTMLCanvasElement, Painter >();
+
+/**
+ * Draws the map, and what `drawItems` puts on it. This happens on a hidden
+ * canvas that is shown once it is complete: pictures load in between, and two
+ * drawings that overlap in time would end up on top of each other.
+ */
+export async function paintMap(
+	canvas: HTMLCanvasElement,
+	state: DrawState,
+	drawItems?: (
+		ctx: CanvasRenderingContext2D,
+		W: number,
+		H: number
+	) => void | Promise< void >
+): Promise< void > {
+	const painter = painters.get( canvas ) ?? {
+		started: 0,
+		shown: 0,
+		spare: null,
+	};
+	painters.set( canvas, painter );
+	const turn = ++painter.started;
+
+	// The layout needs the size before the pictures are there.
+	const height = Math.round( state.width / state.aspectRatio );
+	if ( canvas.width !== state.width || canvas.height !== height ) {
+		canvas.width = state.width;
+		canvas.height = height;
+	}
+
+	const buffer = painter.spare ?? document.createElement( 'canvas' );
+	painter.spare = null;
+	await drawMapCanvas( buffer, state );
+	await drawItems?.( buffer.getContext( '2d' )!, buffer.width, buffer.height );
+
+	// One that started later may have been faster.
+	if ( turn > painter.shown ) {
+		painter.shown = turn;
+		const ctx = canvas.getContext( '2d' )!;
+		ctx.clearRect( 0, 0, canvas.width, canvas.height );
+		ctx.drawImage( buffer, 0, 0 );
+	}
+	painter.spare = buffer;
+}
+
 export function getCanvasCoords(
 	canvas: HTMLCanvasElement,
 	event: MouseEvent,
@@ -60,19 +113,4 @@ export function settingsToDrawState( s: MapSettings ): DrawState {
 		imageY:      s.imageY,
 		imageW:      s.imageW,
 	};
-}
-
-// drawAreaFn / drawObjectFn are passed in to avoid circular imports.
-export async function drawFullCanvas(
-	canvas: HTMLCanvasElement,
-	objects: MapObject[],
-	areas: MapArea[],
-	state: DrawState,
-	drawAreaFn: DrawAreaFn,
-	drawObjectFn: DrawObjectFn,
-): Promise<void> {
-	await drawMapCanvas( canvas, state );
-	const ctx = canvas.getContext( '2d' )!;
-	for ( const area of areas ) drawAreaFn( ctx, area, canvas.width, canvas.height, false, null, null );
-	for ( const obj  of objects ) await drawObjectFn( ctx, obj, false );
 }

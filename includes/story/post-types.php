@@ -155,14 +155,26 @@ add_filter('use_block_editor_for_post_type', 'clouansp_story_suite_disable_guten
  * $search matches the title only. The overview lists stories by name, so a
  * full-text match would surface stories whose body happens to mention the term
  * while their title does not — confusing in a list that shows no body text.
+ *
+ * $list carries sorting and filters, see clouansp_admin_list_read_request().
  */
-function clouansp_story_suite_story_query_args(bool $trash = false, string $search = ''): array {
-	$args = [
+function clouansp_story_suite_story_query_args(bool $trash = false, string $search = '', array $list = []): array {
+	$args = array_merge([
 		'post_type'   => 'clouansp_story',
 		'post_status' => $trash ? ['trash'] : ['publish', 'draft', 'private'],
-		'orderby'     => 'date',
-		'order'       => 'DESC',
-	];
+	], clouansp_admin_list_query_args($list));
+
+	$map = $list['filters']['story_map'] ?? '';
+	if ($map !== '') {
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		$args['meta_query'] = $map !== 'none'
+			? [['key' => '_clouansp_story_map_id', 'value' => (int) $map]]
+			: [
+				'relation' => 'OR',
+				['key' => '_clouansp_story_map_id', 'compare' => 'NOT EXISTS'],
+				['key' => '_clouansp_story_map_id', 'value' => ['', '0'], 'compare' => 'IN'],
+			];
+	}
 
 	if ($search !== '') {
 		$args['s']              = $search;
@@ -172,24 +184,24 @@ function clouansp_story_suite_story_query_args(bool $trash = false, string $sear
 	return $args;
 }
 
-function clouansp_story_suite_get_all_stories(int $take = -1, int $skip = 0, bool $trash = false, string $search = ''): array {
-	return get_posts(array_merge(clouansp_story_suite_story_query_args($trash, $search), [
+function clouansp_story_suite_get_all_stories(int $take = -1, int $skip = 0, bool $trash = false, string $search = '', array $list = []): array {
+	return get_posts(array_merge(clouansp_story_suite_story_query_args($trash, $search, $list), [
 		'posts_per_page' => $take,
 		'offset'         => $skip,
 	]));
 }
 
-function clouansp_story_suite_count_stories(bool $trash = false, string $search = ''): int {
-	// The unfiltered totals come from the cached per-status counts; only a
-	// search needs a real query, and then found_posts is the cheapest answer.
-	if ($search === '') {
+function clouansp_story_suite_count_stories(bool $trash = false, string $search = '', array $list = []): int {
+	// The totals come from the cached per-status counts; only a search or a
+	// filter needs a real query, and then found_posts is the cheapest answer.
+	if ($search === '' && empty($list['filters'])) {
 		$counts = wp_count_posts('clouansp_story');
 		return $trash
 			? (int) $counts->trash
 			: (int) $counts->publish + (int) $counts->draft + (int) $counts->private;
 	}
 
-	$query = new WP_Query(array_merge(clouansp_story_suite_story_query_args($trash, $search), [
+	$query = new WP_Query(array_merge(clouansp_story_suite_story_query_args($trash, $search, $list), [
 		'posts_per_page'         => 1,
 		'fields'                 => 'ids',
 		'update_post_meta_cache' => false,
@@ -197,4 +209,64 @@ function clouansp_story_suite_count_stories(bool $trash = false, string $search 
 	]));
 
 	return (int) $query->found_posts;
+}
+
+/**
+ * How many stories outside the trash use each map: map ID => stories. The key 0
+ * stands for stories without a map.
+ */
+function clouansp_story_suite_count_stories_by_map(): array {
+	global $wpdb;
+	// One grouped query for the whole filter menu. The admin list has to show
+	// current numbers, so the result is not cached.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$rows = $wpdb->get_results(
+		"SELECT CAST(COALESCE(m.meta_value, '0') AS UNSIGNED) AS map_id, COUNT(DISTINCT p.ID) AS stories
+		FROM {$wpdb->posts} p
+		LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_clouansp_story_map_id'
+		WHERE p.post_type = 'clouansp_story' AND p.post_status IN ('publish', 'draft', 'private')
+		GROUP BY map_id"
+	);
+
+	return array_map('intval', array_column($rows, 'stories', 'map_id'));
+}
+
+/**
+ * The map of a story, or null when it was deleted or sits in the trash.
+ */
+function clouansp_story_suite_get_story_map(int $map_id): ?WP_Post {
+	$map = $map_id ? get_post($map_id) : null;
+	return $map && $map->post_type === 'clouansp_map' && $map->post_status !== 'trash' ? $map : null;
+}
+
+/** The Map filter of the story list: every map a story uses, by title. */
+function clouansp_story_suite_map_column(): array {
+	$counts = clouansp_story_suite_count_stories_by_map();
+	$none   = $counts[0] ?? 0;
+	unset($counts[0]);
+	_prime_post_caches(array_keys($counts), false, false);
+
+	$maps    = [];
+	$missing = [];
+	foreach ($counts as $map_id => $stories) {
+		$map = clouansp_story_suite_get_story_map($map_id);
+		if ($map) {
+			$maps[$map_id] = ['label' => clouansp_admin_list_title($map), 'count' => $stories];
+		} else {
+			$missing[$map_id] = [
+				/* translators: %d: ID of a map that was deleted. */
+				'label' => sprintf(__('Missing map (ID %d)', 'clouds-and-spaceships'), $map_id),
+				'count' => $stories,
+			];
+		}
+	}
+	uasort($maps, static fn(array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+
+	return [
+		'label'   => __('Map', 'clouds-and-spaceships'),
+		'options' => ['' => ['label' => __('All maps', 'clouds-and-spaceships'), 'count' => array_sum($counts) + $none]]
+			+ $maps
+			+ $missing
+			+ ['none' => ['label' => __('No map', 'clouds-and-spaceships'), 'count' => $none]],
+	];
 }

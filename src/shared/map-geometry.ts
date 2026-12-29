@@ -20,6 +20,19 @@ import { __ } from '@wordpress/i18n';
  * shape paths lands in both automatically.
  */
 
+// ── Canvas size ───────────────────────────────────────────────────────────────
+
+/**
+ * A map's canvas height. The stored aspect ratio is width ÷ height, so a wide
+ * map has a ratio above 1. Mirrors `height` in clouansp_map_suite_get_map_data().
+ *
+ * @param width       Canvas width in pixels.
+ * @param aspectRatio Width ÷ height.
+ */
+export function mapCanvasHeight( width: number, aspectRatio: number ): number {
+	return aspectRatio > 0 ? Math.round( width / aspectRatio ) : width;
+}
+
 // ── Shape labels ──────────────────────────────────────────────────────────────
 // Map areas and hierarchy regions both label themselves at the shape's center,
 // with the same styling controls, so the drawing lives here once.

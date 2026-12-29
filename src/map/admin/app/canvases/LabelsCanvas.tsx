@@ -1,7 +1,11 @@
 import { useRef, useEffect } from '@wordpress/element';
-import { drawLabelsOnCanvas, findLabelPartAtPoint } from '../../labels';
+import { __ } from '@wordpress/i18n';
+import { paintMap } from '../../canvas';
+import { drawLabelShape, findLabelPartAtPoint } from '../../labels';
+import { drawDimmedLayers } from '../../layers';
+import type { ItemCanvasProps } from '../useAddTool';
 import { usePickupDrag } from './usePickupDrag';
-import CanvasZoomWrap from './CanvasZoomWrap';
+import CanvasZoomWrap from '../../../../shared/admin/CanvasZoomWrap';
 import type { DrawState, MapLabel, CanvasPoint } from '../../../types';
 
 /**
@@ -27,13 +31,14 @@ export interface LabelGeometry {
 	offset_y: number;
 }
 
-interface Props {
+interface Props extends ItemCanvasProps {
 	drawState: DrawState;
 	labels: MapLabel[];
 	selectedLabelId: number | null;
-	onSelect: ( id: number ) => void;
+	/** Whether it is selected now. */
+	onSelect: ( id: number ) => boolean;
 	onDeselect: () => void;
-	onGeometryUpdate: ( id: number, geometry: Partial<LabelGeometry> ) => Promise<void>;
+	onGeometryUpdate: ( id: number, geometry: Partial<LabelGeometry> ) => void;
 }
 
 interface CanvasState {
@@ -71,6 +76,7 @@ function applyDragCursor( label: MapLabel, part: DragPart, cursor: CanvasPoint )
 export default function LabelsCanvas( {
 	drawState, labels, selectedLabelId,
 	onSelect, onDeselect, onGeometryUpdate,
+	others, isPlacing, onPlace, overlay,
 }: Props ) {
 	const stateRef   = useRef<CanvasState>( { labels: [], selectedLabelId: null } );
 	stateRef.current = { labels, selectedLabelId };
@@ -88,7 +94,15 @@ export default function LabelsCanvas( {
 			? lbls.map( ( l ) =>
 				l.id === drag.payload.id ? applyDragCursor( l, drag.payload.part, drag.cursor! ) : l )
 			: lbls;
-		drawLabelsOnCanvas( canvas, drawState, list, selId );
+		void paintMap( canvas, drawState, async ( ctx ) => {
+			await drawDimmedLayers( ctx, others ?? {} );
+			for ( const label of list ) {
+				drawLabelShape( ctx, label, {
+					selected: label.id === selId,
+					showEmptyPlaceholder: true,
+				} );
+			}
+		} );
 	}
 
 	const { canvasRef, dragRef } = usePickupDrag<LabelDrag>( {
@@ -96,12 +110,12 @@ export default function LabelsCanvas( {
 			const hit = findLabelPartAtPoint( ctx, x, y, stateRef.current.labels );
 			return hit ? { id: hit.label.id, part: hit.part } : null;
 		},
-		onPickup: ( drag ) => onSelect?.( drag.id ),
+		onPickup: ( drag ) => onSelect( drag.id ),
 		onDrop: ( drag, cursor ) => {
 			const label = liveLabel( drag.id );
 			if ( ! label || ! cursor ) return; // never moved: nothing to commit
 			const p = applyDragCursor( label, drag.part, cursor );
-			void onGeometryUpdate?.( drag.id, {
+			onGeometryUpdate( drag.id, {
 				x: p.x, y: p.y, offset_x: p.offset_x, offset_y: p.offset_y,
 			} );
 		},
@@ -109,9 +123,11 @@ export default function LabelsCanvas( {
 			stateRef.current.selectedLabelId
 				? { id: stateRef.current.selectedLabelId, part: 'whole' }
 				: null,
-		onEmptyClick: () => onDeselect?.(),
+		onEmptyClick: () => onDeselect(),
+		isPlacing,
+		onPlace,
 		onEscapeIdle: () => {
-			if ( stateRef.current.selectedLabelId ) onDeselect?.();
+			if ( stateRef.current.selectedLabelId ) onDeselect();
 		},
 		redraw,
 	} );
@@ -121,10 +137,12 @@ export default function LabelsCanvas( {
 	} ); // run after every render
 
 	return (
-		<div className="clouansp-objects-canvas-wrap">
-			<CanvasZoomWrap>
-				<canvas ref={ canvasRef } />
-			</CanvasZoomWrap>
-		</div>
+		<CanvasZoomWrap
+			label={ __( 'Map with its labels', 'clouds-and-spaceships' ) }
+			hasKeys
+			overlay={ overlay }
+		>
+			<canvas ref={ canvasRef } />
+		</CanvasZoomWrap>
 	);
 }

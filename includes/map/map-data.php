@@ -21,9 +21,66 @@ defined('ABSPATH') || exit;
  * these functions instead of querying the clouansp_map_* tables or _clouansp_map_* meta
  * directly — the table/meta layout is considered private and may change.
  *
- * Callers must apply their own visibility rules (post status / capabilities);
- * these functions return data for any existing map.
+ * Callers must apply the visibility rules to the map and the maps it links to
+ * (clouansp_map_suite_is_map_visible() with 'status', 'child_map_status' and
+ * the 'status' of a parent map); these functions return data for any existing
+ * map. Only the posts connected to infoboxes are checked here.
  */
+
+// ── Visibility ────────────────────────────────────────────────────────────────
+
+/**
+ * Whether the current visitor may see a map with this post status. The blocks
+ * ask this for the map itself and for every map it links to: a draft or private
+ * map must not leak its title, image and URL through a public one.
+ */
+function clouansp_map_suite_is_map_visible(string $status): bool {
+	if ($status === 'publish') {
+		return true;
+	}
+	if ($status === 'private') {
+		return current_user_can('read_private_posts');
+	}
+	return $status !== '' && current_user_can('clouansp_manage_maps');
+}
+
+/**
+ * Whether the post connected to an infobox may be shown. Its status is
+ * independent of the map's: a post can go back to draft, become private or land
+ * in the trash while the map stays public.
+ *
+ * @param bool $as_visitor Answer for a logged-out visitor, not the current user.
+ */
+function clouansp_map_suite_is_linked_post_visible(WP_Post $post, bool $as_visitor = false): bool {
+	if ($post->post_status === 'trash') {
+		return false;
+	}
+	return is_post_status_viewable((string) get_post_status($post))
+		|| (! $as_visitor && current_user_can('read_post', $post->ID));
+}
+
+// ── Texts ─────────────────────────────────────────────────────────────────────
+
+/**
+ * A stored or generated text without its HTML entities. The scripts escape
+ * texts themselves, so a "&#8217;" or "&lt;3" would show up as such.
+ */
+function clouansp_map_suite_plain_text(string $text): string {
+	return html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+
+/**
+ * The same for a text that can be edited: sanitizing stores "I <3 maps" as
+ * "I &lt;3 maps". A text that would not survive the next save as plain text, like
+ * a literal "&lt;b&gt;", stays as it is stored.
+ */
+function clouansp_map_suite_editable_text(?string $text): ?string {
+	if ($text === null || ! str_contains($text, '&')) {
+		return $text;
+	}
+	$plain = clouansp_map_suite_plain_text($text);
+	return clouansp_map_suite_plain_text(sanitize_textarea_field($plain)) === $plain ? $plain : $text;
+}
 
 // ── Infobox helpers ───────────────────────────────────────────────────────────
 
@@ -40,7 +97,7 @@ function clouansp_map_suite_extract_infoboxes(WP_Post $post): array {
 	$walk  = static function (array $blocks) use (&$walk, &$found): void {
 		foreach ($blocks as $block) {
 			if (($block['blockName'] ?? '') === 'clouansp-wiki-suite/infobox') {
-				$html = render_block($block);
+				$html = clouansp_variables_render(render_block($block));
 				if (trim(wp_strip_all_tags($html)) !== '') {
 					$found[] = $html;
 				}
@@ -67,11 +124,19 @@ function clouansp_map_suite_extract_infoboxes(WP_Post $post): array {
  * 'manual' from the stored infobox_data. `infobox_data` may be a raw JSON string
  * or an already-decoded array (normalized row), and also carries the flags.
  *
+ * 'title' and 'excerpt' are plain text; 'content' and 'infoboxes' are HTML.
+ *
+ * A connected post the visitor may not see counts as empty. One with a password
+ * keeps its title and link, as everywhere in WordPress, and hides the rest.
+ *
+ * @param bool $as_visitor Resolve for a logged-out visitor, not the current user.
  * @return array{title:string,excerpt:string,content:string,image_url:string,post_url:string,infoboxes:string[]}
  */
-function clouansp_map_suite_resolve_infobox(array $item): array {
-	$linked   = ! empty($item['linked_post_id']) ? get_post((int) $item['linked_post_id']) : null;
-	$post_url = $linked ? (get_permalink($linked) ?: '') : '';
+function clouansp_map_suite_resolve_infobox(array $item, bool $as_visitor = false): array {
+	$linked    = ! empty($item['linked_post_id']) ? get_post((int) $item['linked_post_id']) : null;
+	$visible   = $linked && clouansp_map_suite_is_linked_post_visible($linked, $as_visitor);
+	$protected = $visible && post_password_required($linked);
+	$post_url  = $visible ? (get_permalink($linked) ?: '') : '';
 
 	$ib = $item['infobox_data'] ?? null;
 	if (is_string($ib)) {
@@ -88,25 +153,28 @@ function clouansp_map_suite_resolve_infobox(array $item): array {
 
 	// Wiki infoboxes come from the connected post regardless of content source,
 	// so a manually-written description can sit alongside the pulled infoboxes.
-	$infoboxes = ($linked && $flag('display_infobox'))
+	$infoboxes = ($visible && ! $protected && $flag('display_infobox'))
 		? clouansp_map_suite_extract_infoboxes($linked)
 		: [];
 
 	if (($item['infobox_source'] ?? '') === 'post' && $linked) {
 		// Post source shows the excerpt (manual or generated by get_the_excerpt),
 		// never the raw content — so hiding the excerpt reveals nothing else.
+		// A hidden post ends up here too: manual texts from before the author
+		// switched to the post must not come back in its place.
+		$open = $visible && ! $protected;
 		return [
-			'title'     => $flag('show_title')     ? $linked->post_title : '',
-			'excerpt'   => $flag('show_excerpt')   ? get_the_excerpt($linked) : '',
+			'title'     => $visible && $flag('show_title') ? clouansp_map_suite_plain_text($linked->post_title) : '',
+			'excerpt'   => $open && $flag('show_excerpt') ? clouansp_map_suite_plain_text(get_the_excerpt($linked)) : '',
 			'content'   => '',
-			'image_url' => $flag('show_thumbnail') ? (get_the_post_thumbnail_url($linked->ID, 'medium') ?: '') : '',
+			'image_url' => $open && $flag('show_thumbnail') ? (get_the_post_thumbnail_url($linked->ID, 'medium') ?: '') : '',
 			'post_url'  => $post_url,
 			'infoboxes' => $infoboxes,
 		];
 	}
 
 	return [
-		'title'     => $ib['title']       ?? '',
+		'title'     => (string) clouansp_map_suite_editable_text($ib['title'] ?? ''),
 		'excerpt'   => '',
 		'content'   => $ib['description'] ?? '',
 		'image_url' => ! empty($ib['image_id']) ? (wp_get_attachment_image_url((int) $ib['image_id'], 'medium') ?: '') : '',
@@ -124,6 +192,7 @@ function clouansp_map_suite_resolve_infobox(array $item): array {
  *  - hierarchy          bool   include child hierarchy regions (default false)
  *  - parents            bool   include parent map references (default false)
  *  - resolve_infoboxes  bool   attach 'infobox_resolved' to objects/areas/labels (default false)
+ *  - as_visitor         bool   resolve infoboxes for a logged-out visitor (default false)
  *  - image_size         string attachment size for map/bg image URLs (default 'full')
  *
  * Object/area rows use the same normalized shape as the REST API
@@ -137,6 +206,7 @@ function clouansp_map_suite_get_map_data(int $map_id, array $opts = []): ?array 
 		'hierarchy'         => false,
 		'parents'           => false,
 		'resolve_infoboxes' => false,
+		'as_visitor'        => false,
 		'image_size'        => 'full',
 	], $opts);
 
@@ -154,7 +224,7 @@ function clouansp_map_suite_get_map_data(int $map_id, array $opts = []): ?array 
 
 	$data = [
 		'id'           => $map_id,
-		'title'        => $map->post_title,
+		'title'        => clouansp_map_suite_plain_text($map->post_title),
 		'status'       => $map->post_status,
 		'width'        => $width,
 		'aspect_ratio' => $ratio,
@@ -178,7 +248,7 @@ function clouansp_map_suite_get_map_data(int $map_id, array $opts = []): ?array 
 
 	$attach_infobox = static function (array $row) use ($opts): array {
 		if ($opts['resolve_infoboxes']) {
-			$row['infobox_resolved'] = clouansp_map_suite_resolve_infobox($row);
+			$row['infobox_resolved'] = clouansp_map_suite_resolve_infobox($row, $opts['as_visitor']);
 		}
 		return $row;
 	};
@@ -265,15 +335,18 @@ function clouansp_map_suite_get_map_data(int $map_id, array $opts = []): ?array 
 			foreach (['id', 'parent_map_id', 'child_map_id'] as $k) {
 				$row[$k] = (int) ($row[$k] ?? 0);
 			}
+			foreach (['title_override', 'description_override'] as $k) {
+				$row[$k] = clouansp_map_suite_editable_text($row[$k] ?? null);
+			}
 
 			$child    = get_post((int) $row['child_map_id']);
 			$image_id = $child ? (int) get_post_meta($child->ID, '_clouansp_map_image_id', true) : 0;
-			$row['child_map_title']     = $child ? ($child->post_title ?: '') : '';
+			$row['child_map_title']     = $child ? clouansp_map_suite_plain_text($child->post_title) : '';
 			$row['child_map_status']    = $child ? $child->post_status : '';
 			// Raw excerpt only — get_the_excerpt() would fall back to trimming
 			// post_content, which holds the map description. The description
 			// must not surface where a map is merely used as a base.
-			$row['child_map_excerpt']   = $child ? $child->post_excerpt : '';
+			$row['child_map_excerpt']   = $child ? clouansp_map_suite_plain_text($child->post_excerpt) : '';
 			$row['child_map_thumbnail'] = $image_id ? (wp_get_attachment_image_url($image_id, 'medium') ?: '') : '';
 			$row['child_map_url']       = $child ? (get_permalink($child) ?: '') : '';
 
@@ -292,7 +365,8 @@ function clouansp_map_suite_get_map_data(int $map_id, array $opts = []): ?array 
 			$image_id = (int) get_post_meta($parent->ID, '_clouansp_map_image_id', true);
 			return [
 				'map_id'    => $parent->ID,
-				'title'     => $parent->post_title ?: '',
+				'title'     => clouansp_map_suite_plain_text($parent->post_title),
+				'status'    => $parent->post_status,
 				'thumbnail' => $image_id ? (wp_get_attachment_image_url($image_id, 'thumbnail') ?: '') : '',
 				'url'       => get_permalink($parent) ?: '',
 			];

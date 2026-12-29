@@ -53,7 +53,6 @@ $clouansp_map_id           = (int)    get_post_meta($clouansp_story_id, '_clouan
 $clouansp_line_color       = (string) (get_post_meta($clouansp_story_id, '_clouansp_story_line_color', true)   ?: '#ffffff');
 $clouansp_line_width       = (float)  (get_post_meta($clouansp_story_id, '_clouansp_story_line_width', true)   ?: 3.0);
 $clouansp_line_style       = (string) (get_post_meta($clouansp_story_id, '_clouansp_story_line_style', true)   ?: 'solid');
-$clouansp_start_node       = (int)    get_post_meta($clouansp_story_id, '_clouansp_story_start_node_id', true);
 $clouansp_marker_color     = (string) (get_post_meta($clouansp_story_id, '_clouansp_story_marker_color', true)          ?: '#00aaff');
 $clouansp_marker_size      = (float)  (get_post_meta($clouansp_story_id, '_clouansp_story_marker_size', true)           ?: 5.0);
 $clouansp_marker_type      = (string) (get_post_meta($clouansp_story_id, '_clouansp_story_marker_type', true)           ?: 'ring');
@@ -127,24 +126,21 @@ $clouansp_edges = array_map(fn(array $e): array => [
 // via clouansp_story_suite_get_map_render_data() in includes/story/admin/api.php.
 $clouansp_map_data = null;
 if ($clouansp_map_id) {
-	$clouansp_map_data = clouansp_story_suite_get_map_render_data($clouansp_map_id, true);
+	$clouansp_map_visible = clouansp_map_suite_is_map_visible((string) get_post_status($clouansp_map_id));
+	$clouansp_map_data    = clouansp_story_suite_get_map_render_data($clouansp_map_id, $clouansp_map_visible);
 
-	// MasterMap regions: hide child maps the visitor may not see (mirrors the
-	// visibility rules in the map block's render.php) so draft/private
-	// child titles/thumbnails don't leak to the frontend.
+	// A map the visitor may not see leaves the story without one. What stays
+	// keeps the nodes in their places and the lines readable.
+	if ($clouansp_map_data && ! $clouansp_map_visible) {
+		$clouansp_map_data = array_intersect_key($clouansp_map_data, ['width' => 0, 'aspectRatio' => 0, 'bgColor' => 0]);
+	}
+
+	// MasterMap regions: hide child maps the visitor may not see, so
+	// draft/private child titles/thumbnails don't leak to the frontend.
 	if ($clouansp_map_data && ! empty($clouansp_map_data['hierarchyRegions'])) {
 		$clouansp_map_data['hierarchyRegions'] = array_values(array_filter(
 			$clouansp_map_data['hierarchyRegions'],
-			static function (array $region): bool {
-				$status = $region['status'] ?? '';
-				if ($status === 'publish') {
-					return true;
-				}
-				if ($status === 'private') {
-					return current_user_can('read_private_posts');
-				}
-				return $status !== '' && current_user_can('clouansp_manage_maps');
-			}
+			static fn(array $region): bool => clouansp_map_suite_is_map_visible($region['status'])
 		));
 	}
 }
@@ -167,7 +163,7 @@ $clouansp_block_data = [
 		'lineColor'         => $clouansp_line_color,
 		'lineWidth'         => $clouansp_line_width,
 		'lineStyle'         => $clouansp_line_style,
-		'startNodeId'       => $clouansp_start_node ?: null,
+		'startNodeId'       => clouansp_story_suite_start_node_id($clouansp_story_id, $clouansp_raw_nodes),
 		'markerColor'       => $clouansp_marker_color,
 		'markerSize'        => $clouansp_marker_size,
 		'markerType'        => $clouansp_marker_type,
@@ -181,6 +177,11 @@ $clouansp_block_data = [
 	'edges'   => $clouansp_edges,
 ];
 
+// esc_attr() keeps entities it finds, and the browser decodes them when it reads
+// the attribute. Text like "&lt;script&gt;" in an infobox would come out as a
+// tag, so no "&" may reach esc_attr().
+$clouansp_block_json = wp_json_encode($clouansp_block_data, JSON_HEX_TAG | JSON_HEX_AMP);
+
 // Zoom/fullscreen control colors come from the linked map, so a story's chrome
 // matches the map it is built on. Empty when the map sets neither and there is
 // no global default, which leaves the stylesheet fallback in charge.
@@ -191,7 +192,7 @@ $clouansp_wrapper_attributes = get_block_wrapper_attributes(array_filter([
 	'style' => $clouansp_zoom_style,
 ]));
 ?>
-<div <?php echo $clouansp_wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() escapes its own output. ?> data-story-data="<?php echo esc_attr(wp_json_encode($clouansp_block_data)); ?>">
+<div <?php echo $clouansp_wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() escapes its own output. ?> data-story-data="<?php echo esc_attr($clouansp_block_json); ?>">
 	<div class="clouansp-story-block__canvas-wrap">
 		<canvas class="clouansp-story-canvas"></canvas>
 	</div>

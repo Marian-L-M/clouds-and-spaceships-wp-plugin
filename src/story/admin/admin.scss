@@ -1,544 +1,205 @@
 @use "../../shared/scss/tokens" as *;
 @use "../../shared/scss/badges";
 @use "../../shared/scss/admin";
+@use "../../shared/scss/editor";
 
-// Clouds and Spaceships — story editor styles.
-// Follows the map editor's layout conventions so both editors share the same look.
-$space-05: 0.5rem;
-$space-10: 1rem;
+// Story editor. The frame, fields, tables and dialogs both editors share are
+// in src/shared/scss/_editor.scss.
 
-$bp-spc: 1200px;
+// The rule compares unrelated components that share an element name. Within a
+// component the order here is deliberate.
+// stylelint-disable no-descending-specificity
 
-// ── Shared form grid (mirrors the map editor's .clouansp-grid) ──────────────────────
+// ── Fields ───────────────────────────────────────────────────────────────────
 
-.clouansp-grid {
-	width: 100%;
+.clouansp-line-fields {
 	display: grid;
-	gap: $space-10;
-	// Layout variants: __12 = 1 column → 2 at $bp-spc, __24 = 2 → 4.
-	&__12 {
-		grid-template-columns: 1fr;
-	}
-	&__24 {
-		grid-template-columns: 1fr 1fr;
-	}
-	// Elements
-	&__row,
-	&__group {
-		display: flex;
-		gap: $space-05;
-		width: 100%;
-	}
-	&__row {
-		grid-column: 1 / -1;
-		flex-wrap: wrap;
-	}
-	&__span-1 {
-		grid-column: span 1;
-	}
-	&__span-2 {
-		grid-column: span 2;
-	}
-	&__span-3 {
-		grid-column: span 3;
-	}
-	&__span-4 {
-		grid-column: span 4;
-	}
-	// Full-width cell that is safe in any column count (unlike span-N,
-	// which can create implicit columns on narrow grids).
-	&__span-full {
-		grid-column: 1 / -1;
-	}
-	&__group {
-		flex-direction: column;
-	}
-	// WP components fill their grid cell.
-	&__group > .components-base-control,
-	&__group > .components-card {
-		width: 100%;
-	}
-	@media screen and (min-width: $bp-spc) {
-		&__12 {
-			grid-template-columns: 1fr 1fr;
-		}
-		&__24 {
-			grid-template-columns: 1fr 1fr 1fr 1fr;
-		}
-	}
-}
-
-// Action-button rows inside tables / list items.
-
-// Snackbar notices (wp/notices store) — pinned bottom-left like the editor.
-
-// Compact swatch-button color control (ColorField).
-
-// ── Editor layout ─────────────────────────────────────────────────────────────
-
-.clouansp-map-editor {
-	display: flex;
-	flex-direction: column;
-	gap: 0;
-}
-
-.clouansp-map-editor__main {
-	display: flex;
-	gap: 0;
-	width: 100%;
-	align-items: stretch;
-
-	.clouansp-map-editor__body {
-		flex: 1;
-		min-width: 0;
-	}
-}
-
-// ── Map editor header ─────────────────────────────────────────────────────────
-
-.clouansp-map-editor {
-	&__header {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		padding: 2rem 2rem 12px;
-		border-bottom: 1px solid #e0e0e0;
-
-		h1 {
-			margin: 0;
-			flex: 1;
-		}
-	}
-
-	&__header-actions {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-
-	&__tabs {
-		display: flex;
-		gap: 0;
-		border-bottom: 1px solid #e0e0e0;
-		margin: 0;
-		padding: 0 2rem;
-		background: #fff;
-	}
-
-	&__content {
-		background: #fff;
-		border-bottom: 1px solid #e0e0e0;
-	}
-
-	&__body {
-		// intentionally empty — width managed by flex parent
-	}
-}
-
-// (Save feedback now uses snackbar notices from the wp/notices store.)
-
-// ── Tab panels ────────────────────────────────────────────────────────────────
-
-.clouansp-tab-panel {
-	display: none;
-	padding: 24px;
-
-	&--active {
-		display: block;
-	}
-}
-
-// ── Settings / form ───────────────────────────────────────────────────────────
-
-.clouansp-settings-layout {
-	display: grid;
-	grid-template-columns: minmax(380px, 1fr) minmax(260px, 1fr);
-	gap: 32px;
+	grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+	gap: $space-07;
 	align-items: start;
 }
 
-// ── Modal sections ────────────────────────────────────────────────────────────
-// The modal chrome itself comes from @wordpress/components' <Modal>; only the
-// section layout inside modal bodies is custom.
-
-.clouansp-modal-section {
-	padding: 20px;
-	border-bottom: 1px solid #f0f0f1;
-
-	&:last-child {
-		border-bottom: none;
-	}
-
-	h3 {
-		font-size: 13px;
-		font-weight: 600;
-		margin: 0 0 14px;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: #646970;
-	}
-}
-
-// ── Node modal: pinned action bar ────────────────────────────────────────────
-// Cancel/Save stay visible while the form scrolls.
-// .components-modal__content is already the scroll box <Modal> set up, so the
-// footer sticks to the bottom of it. Nothing here changes that box's display,
-// overflow or height, so the worst case is a footer that scrolls rather than a
-// modal that misbehaves. padding-bottom is the single override, so the bar sits
-// flush on the bottom edge instead of floating above the box's own padding.
-
-.clouansp-node-modal {
-	.components-modal__content {
-		padding-bottom: 0;
-	}
-
-	// Group 1 — the form. No rules needed; it scrolls with the box above.
-
-	// Group 2 — the buttons.
-	&__footer {
-		position: sticky;
-		bottom: 0;
-		z-index: 1;
-		display: flex;
-		justify-content: flex-end;
-		gap: 8px;
-		padding: 16px 0;
-		border-top: 1px solid #dbdbdb;
-		background: #fff;
-	}
-}
-
-// (Radio toggles, icon grids, and post-search dropdowns now come from
-// @wordpress/components — RadioControl / ComboboxControl.)
-
-// ── Nodes table (NodesPanel) ──────────────────────────────────────────────────
-
-.clouansp-nodes-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: 12px;
-	margin-top: 8px;
-
-	th,
-	td {
-		padding: 6px 8px;
-		text-align: left;
-		border-bottom: 1px solid #f0f0f1;
-		vertical-align: middle;
-	}
-
-	th {
-		font-weight: 600;
-		color: #646970;
-		background: #f6f7f7;
-	}
-
-	input[type="number"].small-text {
-		width: 72px;
-	}
-}
-
-// ── Story panel wrapper ───────────────────────────────────────────────────────
-
-.clouansp-panel {
-	padding: 24px;
-}
-
-.clouansp-settings-panel {
-	h2 {
-		margin-top: 0;
-	}
-}
-
-// ── Canvas view (canvas tab) ──────────────────────────────────────────────────
-
-.clouansp-story-canvas-view {
-	display: flex;
-	flex-direction: column;
-}
-
-.clouansp-story-canvas-layout {
+.clouansp-overridable {
 	display: grid;
-	grid-template-columns: 3fr minmax(220px, 1fr);
-	align-items: start;
-	min-height: calc(100vh - 180px);
+	gap: $space-02;
+	justify-items: start;
+	min-width: 0;
+
+	> :first-child {
+		width: 100%;
+	}
+
+	.components-button.is-link {
+		font-size: 12px;
+	}
 }
 
-.clouansp-story-canvas-main {
-	display: flex;
-	flex-direction: column;
-	gap: 0;
-	border-right: 1px solid #e0e0e0;
+// Line colors are often white or black; both show on this background.
+.clouansp-line-preview {
+	display: block;
+	width: 100%;
+	margin-block-start: $space-07;
+	border-radius: $radius;
+	background: $color-text-muted;
+
+	circle {
+		fill: $color-surface;
+		stroke: $color-text;
+		stroke-width: 2;
+	}
 }
 
-.clouansp-story-canvas-toolbar {
+// ── Nodes beside the canvas ──────────────────────────────────────────────────
+// The rows are those of the shared list, with the step number in front.
+
+.clouansp-list-group {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	padding: 10px 16px;
-	border-bottom: 1px solid #f0f0f1;
-	background: #f6f7f7;
-	flex-wrap: wrap;
-}
+	gap: $space-05;
+	min-height: 40px;
+	margin: 0;
+	padding-inline: fluid(12px, 16px);
+	border-block: 1px solid $color-border;
+	background: $color-surface-subtle;
+	box-sizing: border-box;
+	font-size: 13px;
+	font-weight: 600;
+	color: $color-text;
 
-.clouansp-story-canvas-wrap {
-	position: relative; // anchors the fullscreen toggle
-	display: flex;
-	justify-content: center;
-	padding: 16px;
-
-	canvas {
-		border: 1px solid #e0e0e0;
-		border-radius: 3px;
-		max-width: 100%;
-		height: auto;
-		display: block;
-		cursor: crosshair;
+	section:first-child > & {
+		border-block-start: 0;
 	}
 
-	.clouansp-story-canvas-fs {
-		position: absolute;
-		top: 26px;
-		right: 26px;
-		z-index: 10;
-		background: #fff;
-	}
-
-	// ── Fullscreen (lightbox) mode — mirrors the map editor's Preview canvas ──
-	&.is-fullscreen {
-		position: fixed;
-		inset: 0;
-		z-index: 99990;
-		margin: 0;
-		padding: 24px;
-		background: rgba(0, 0, 0, 0.92);
-		overflow: auto;
-
-		canvas {
-			margin: auto; // centers when smaller than the viewport
-			width: auto;
-			max-width: calc(100vw - 48px);
-			max-height: calc(100vh - 48px);
-		}
-
-		.clouansp-story-canvas-fs {
-			position: fixed;
-			top: 34px;
-			right: 34px;
-		}
+	.clouansp-list__meta {
+		padding-inline-end: 0;
+		font-weight: 400;
 	}
 }
 
-body.clouansp-story-canvas-fullscreen-open {
-	overflow: hidden;
-}
-
-// ── Story window — side panel (admin) ─────────────────────────────────────────
-
-.clouansp-story-window-panel {
-	background: #fff;
-	display: flex;
-	flex-direction: column;
-	height: 100%;
-	position: sticky;
-	top: 32px;
-	max-height: calc(100vh - 80px);
-	overflow-y: auto;
-}
-
-// ── Loading ───────────────────────────────────────────────────────────────────
-
-.clouansp-loading {
-	padding: 40px 24px;
-	color: #646970;
-	text-align: center;
-}
-
-// ── Canvas toolbar rows ───────────────────────────────────────────────────────
-
-.clouansp-story-canvas-toolbar {
-	flex-direction: column;
-	align-items: stretch;
-	gap: 0;
-	padding: 0;
-
-	&__row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 8px 14px;
-		flex-wrap: wrap;
-
-		& + & {
-			border-top: 1px solid #e5e5e5;
-		}
-	}
-
-	&__label {
-		font-size: 12px;
-		color: #646970;
-		font-weight: 600;
-	}
-
-	// Connect-mode warning. The row is a flex container, so without this the
-	// notice shrinks to its text instead of spanning the toolbar.
-	&__notice {
-		flex: 1;
-		margin: 0;
-	}
-
-	// Compact inline WP controls: label sits beside the input.
-	&__line-style {
-		align-items: flex-end;
-
-		.components-base-control {
-			margin-bottom: 0;
-		}
-
-		.clouansp-color-field .clouansp-color-field__toggle.components-button {
-			height: 32px;
-			width: auto;
-		}
-	}
-}
-
-// ── Canvas node list (right panel) ────────────────────────────────────────────
-
-.clouansp-canvas-node-list {
-	overflow-y: auto;
-	height: 100%;
-
-	&--empty {
-		padding: 16px;
-
-		.description {
-			font-size: 13px;
-		}
-	}
-
-	&__header {
-		padding: 10px 12px 6px;
-		font-size: 11px;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: #646970;
-		border-bottom: 1px solid #e5e5e5;
-		position: sticky;
-		top: 0;
-		background: #fff;
-		z-index: 1;
-	}
-
-	&__item {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		padding: 5px 8px;
-		border-bottom: 1px solid #f5f5f5;
-		min-height: 34px;
-
-		&.is-selected {
-			background: #f0f7ff;
-		}
-
-		&:hover:not(.is-selected) {
-			background: #fafafa;
-		}
-	}
-
-	&__connector {
-		font-size: 11px;
-		color: #c0c0c0;
-		flex-shrink: 0;
-		margin-right: -2px;
-	}
+.clouansp-list {
 
 	&__step {
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-		color: #aaa;
-		min-width: 28px;
-		text-align: right;
 		flex-shrink: 0;
-		line-height: 1;
-		white-space: nowrap;
-	}
-
-	&.is-orphan &__step {
-		color: #ccc;
-		font-style: italic;
-	}
-
-	&__title {
-		flex: 1;
-		text-align: left;
-		background: none;
-		border: none;
-		cursor: pointer;
+		min-width: 24px;
+		margin-inline-start: calc(var(--clouansp-level) * #{$space-07});
 		font-size: 12px;
-		color: #1d2327;
-		padding: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
-		min-width: 0;
+		color: $color-text-muted;
+	}
 
-		&:hover {
-			color: #2271b1;
-			text-decoration: underline;
+	&__warning {
+		flex-shrink: 0;
+		fill: $color-warning-text;
+	}
+
+	&__join {
+		display: flex;
+		align-items: center;
+		gap: $space-05;
+		margin: 0;
+		padding-block: $space-02 $space-05;
+		padding-inline: calc(#{$space-20} + var(--clouansp-level) * #{$space-07}) $space-10;
+		font-size: 12px;
+		color: $color-text-muted;
+
+		svg {
+			flex-shrink: 0;
+			fill: currentcolor;
+
+			[dir="rtl"] & {
+				transform: scaleX(-1);
+			}
 		}
 	}
-
-	&__actions {
-		display: flex;
-		gap: 2px;
-		flex-shrink: 0;
-	}
 }
-
-// ── Node swatch dot ───────────────────────────────────────────────────────────
 
 .clouansp-node-swatch {
 	display: inline-block;
-	width: 12px;
-	height: 12px;
-	border-radius: 50%;
-	border: 1px solid rgba(0, 0, 0, 0.18);
 	flex-shrink: 0;
+	width: 14px;
+	height: 14px;
+	border: 1px solid rgba(0, 0, 0, 0.18);
+	border-radius: $radius-full;
+	box-sizing: border-box;
+	object-fit: cover;
+
+	&--square {
+		border-radius: $radius;
+	}
+
+	&--diamond {
+		width: 11px;
+		height: 11px;
+		margin: 1.5px;
+		border-radius: 1px;
+		transform: rotate(45deg);
+	}
+
+	&--icon,
+	&--thumbnail {
+		border-style: dashed;
+		border-color: $color-border-control;
+	}
 }
 
-// (Icon action buttons now use @wordpress/components' <Button size="small" icon>.)
-// ── Path node manager modal (Paths tab) ───────────────────────────────────────
+// ── Order of a path ──────────────────────────────────────────────────────────
 
-.clouansp-path-nodes-list {
-	margin-bottom: 16px;
-	border: 1px solid #dcdcde;
-	border-radius: 4px;
+.clouansp-path-nodes {
 	max-height: 320px;
+	margin: 0;
+	padding: 0;
 	overflow-y: auto;
+	border: 1px solid $color-border;
+	border-radius: $radius;
+	list-style: none;
 
 	&__item {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 6px 10px;
-		border-bottom: 1px solid #f0f0f1;
+		gap: $space-05;
+		min-height: 40px;
+		margin: 0;
+		padding: $space-02 $space-05;
+		border-block-end: 1px solid $color-border-subtle;
+		box-sizing: border-box;
 
 		&:last-child {
-			border-bottom: none;
+			border-block-end: 0;
+		}
+
+		&.is-dragged {
+			background: $color-surface-selected;
+		}
+	}
+
+	&__handle {
+		display: flex;
+		flex-shrink: 0;
+		cursor: grab;
+		touch-action: none;
+		color: $color-text-muted;
+
+		.is-dragged & {
+			cursor: grabbing;
+		}
+
+		svg {
+			fill: currentcolor;
 		}
 	}
 
 	&__index {
-		min-width: 22px;
-		text-align: right;
-		color: #757575;
+		min-width: 20px;
+		font-size: 12px;
 		font-variant-numeric: tabular-nums;
+		text-align: end;
+		color: $color-text-muted;
 	}
 
 	&__title {
 		flex: 1;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

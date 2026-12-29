@@ -1,263 +1,200 @@
-import {
-	Button,
-	Flex,
-	FlexBlock,
-	FlexItem,
-	Popover,
-} from '@wordpress/components';
-import { useRef, useEffect, useState } from '@wordpress/element';
-import { plus } from '@wordpress/icons';
 import { __ } from '@wordpress/i18n';
-
-import ObjectsCanvas from '../canvases/ObjectsCanvas';
-import ObjectsList from '../lists/ObjectsList';
+import type { ReactNode } from 'react';
 import { settingsToDrawState } from '../../canvas';
+import ObjectsCanvas from '../canvases/ObjectsCanvas';
 import {
-	defaultObjectFormData,
 	collectObjectPayload,
+	defaultObjectFormData,
 } from '../forms/ObjectForm';
-import { useCanvasKeyboard, createDebouncedNudge } from '../useCanvasKeyboard';
-import type { MapSettings, MapObject, ObjectSavePayload } from '../../../types';
+import ObjectsList from '../lists/ObjectsList';
+import { POINT_SHORTCUTS } from '../shortcuts';
+import { useCanvasKeyboard } from '../../../../shared/admin/useCanvasKeyboard';
+import type { ItemList } from '../useItems';
+import type { LoadState } from '../useMapResource';
+import { useAddTool, type OtherLayers } from '../useAddTool';
+import AddTools from '../shared/AddTools';
+import { OBJECT_MODE_ICONS } from '../shared/choiceIcons';
+import ItemsMode from './ItemsMode';
+import {
+	OBJECT_DISPLAY_MODES,
+	OBJECT_DISPLAY_MODE_DEFAULT,
+	type ObjectDisplayMode,
+} from '../../../choices';
+import type {
+	CanvasPoint,
+	MapObject,
+	MapSettings,
+	ObjectSavePayload,
+} from '../../../types';
 
-// Internal clipboard for ⌘/Ctrl+C/V. Module scope so it survives tab
-// switches within the editor page (not across page loads / other maps).
-let objectClipboard: ObjectSavePayload | null = null;
+// Internal clipboard for ⌘/Ctrl+C/V. Module scope so it survives mode
+// switches within the editor page (not across page loads or other maps).
+let clipboard: ObjectSavePayload | null = null;
 
 interface Props {
 	settings: MapSettings;
-	objects: MapObject[];
-	selectedObjectId: number | null;
-	onSelect: ( id: number ) => void;
-	onDeselect: () => void;
-	onAdd: ( payload: ObjectSavePayload ) => Promise< MapObject >;
-	onPositionUpdate: ( id: number, x: number, y: number ) => Promise< void >;
-	onLocalUpdate: ( id: number, patch: Partial< MapObject > ) => void;
-	onDuplicate: ( id: number ) => Promise< void >;
-	onDelete: ( id: number ) => Promise< void >;
+	list: ItemList< MapObject >;
+	loadState: LoadState;
+	details: ReactNode;
+	others: OtherLayers;
+	/** Whether the object is open now; unsaved input can hold it back. */
+	onOpen: ( id: number ) => boolean;
+	onClose: () => void;
+	onCreate: ( payload: ObjectSavePayload ) => void;
+	onMove: ( id: number, position: { x: number; y: number } ) => void;
+	onDuplicate: ( id: number ) => void;
+	onDelete: ( id: number ) => void;
 }
 
 export default function ObjectsPanel( {
 	settings,
-	objects,
-	selectedObjectId,
-	onSelect,
-	onDeselect,
-	onAdd,
-	onPositionUpdate,
-	onLocalUpdate,
+	list,
+	loadState,
+	details,
+	others,
+	onOpen,
+	onClose,
+	onCreate,
+	onMove,
 	onDuplicate,
 	onDelete,
 }: Props ) {
-
-	// The nudge factory is created once; these refs feed it live values.
-	const stateRef = useRef( { objects, selectedObjectId } );
-	stateRef.current = { objects, selectedObjectId };
-	const propsRef = useRef( { onPositionUpdate, onLocalUpdate } );
-	propsRef.current = { onPositionUpdate, onLocalUpdate };
-
-	// ── Keyboard shortcuts (active while the Objects tab is mounted) ───────────
-
-	const selectedObject =
-		objects.find( ( o ) => o.id === selectedObjectId ) || null;
-
-	const nudger = useRef(
-		createDebouncedNudge(
-			() => {
-				const s = stateRef.current;
-				return (
-					s.objects.find( ( o ) => o.id === s.selectedObjectId ) ||
-					null
-				);
-			},
-			( id, x, y ) => propsRef.current.onLocalUpdate( id, { x, y } ),
-			( id, x, y ) => void propsRef.current.onPositionUpdate( id, x, y )
-		)
+	const { items, selected } = list;
+	const { tool, toggle } = useAddTool< ObjectDisplayMode >(
+		selected?.id ?? null
 	);
-	useEffect( () => () => nudger.current.flush(), [] ); // persist pending nudge on tab leave
-
-	async function pasteObject() {
-		if ( ! objectClipboard ) return;
-		// Cascade repeated pastes instead of stacking copies exactly on top
-		// of each other.
-		const payload = {
-			...objectClipboard,
-			x: objectClipboard.x + 24,
-			y: objectClipboard.y + 24,
-		};
-		objectClipboard = payload;
-		const created = await onAdd( payload );
-		onSelect( created.id );
-	}
 
 	useCanvasKeyboard( {
-		copy: () => {
-			if ( ! selectedObject ) return false;
-			objectClipboard = collectObjectPayload(
-				defaultObjectFormData( selectedObject, null, null )
+		copy() {
+			if ( ! selected ) {
+				return false;
+			}
+			clipboard = collectObjectPayload(
+				defaultObjectFormData( selected, null, null )
 			);
 			return true;
 		},
-		paste: () => {
-			if ( ! objectClipboard ) return false;
-			void pasteObject();
+		paste() {
+			if ( ! clipboard ) {
+				return false;
+			}
+			// Every paste sits a bit further on, not on top of the last one.
+			clipboard = {
+				...clipboard,
+				x: clipboard.x + 24,
+				y: clipboard.y + 24,
+			};
+			onCreate( clipboard );
 			return true;
 		},
-		duplicate: () => {
-			if ( ! selectedObject ) return false;
-			void onDuplicate( selectedObject.id );
+		duplicate() {
+			if ( ! selected ) {
+				return false;
+			}
+			onDuplicate( selected.id );
 			return true;
 		},
-		remove: () => {
-			if ( ! selectedObject ) return false;
-			if (
-				confirm( __( 'Delete this object?', 'clouds-and-spaceships' ) )
-			)
-				void onDelete( selectedObject.id );
+		remove() {
+			if ( ! selected ) {
+				return false;
+			}
+			onDelete( selected.id );
 			return true;
 		},
-		nudge: ( dx, dy ) => nudger.current.nudge( dx, dy ),
+		nudge( dx, dy ) {
+			// Read from the list: a held key is faster than the rendering.
+			const object = selected && list.find( selected.id );
+			if ( ! object ) {
+				return false;
+			}
+			onMove( object.id, {
+				x: Math.max( 0, Math.round( object.x + dx ) ),
+				y: Math.max( 0, Math.round( object.y + dy ) ),
+			} );
+			return true;
+		},
 	} );
 
-	// New objects are created immediately and edited in the context panel —
-	// same flow as areas and labels (the modal is gone).
-	async function handleCreateAt( x: number, y: number ) {
-		const payload = collectObjectPayload( {
-			...defaultObjectFormData( null, x, y ),
-			title: __( 'New Object', 'clouds-and-spaceships' ),
-		} );
-		const created = await onAdd( payload );
-		onSelect( created.id );
+	function createAt( { x, y }: CanvasPoint ) {
+		onCreate(
+			collectObjectPayload( {
+				...defaultObjectFormData(
+					null,
+					Math.round( x ),
+					Math.round( y )
+				),
+				display_mode: tool ?? OBJECT_DISPLAY_MODE_DEFAULT,
+				title: __( 'New object', 'clouds-and-spaceships' ),
+			} )
+		);
 	}
 
-	function handleAdd() {
-		const cx = Math.round( settings.width / 2 );
-		const cy = Math.round( settings.width / settings.aspectRatio / 2 );
-		void handleCreateAt( cx, cy );
+	function hint(): string {
+		if ( tool ) {
+			return __(
+				'Click the map where the new object belongs. Esc cancels.',
+				'clouds-and-spaceships'
+			);
+		}
+		return selected
+			? __(
+					'Enter picks the object up and places it, Esc cancels. Arrow keys move it, Delete removes it.',
+					'clouds-and-spaceships'
+			  )
+			: __(
+					'Click the map to place an object. Click an object to pick it up, click again to place it.',
+					'clouds-and-spaceships'
+			  );
 	}
-
-	async function handleDelete( id: number ) {
-		if ( ! confirm( __( 'Delete this object?', 'clouds-and-spaceships' ) ) )
-			return;
-		await onDelete( id );
-	}
-
-	const drawState = settingsToDrawState( settings );
-
-	// Help information
-	const [ isVisibleHelpInformation, setIsVisibleHelpInformation ] =
-		useState( false );
-	const toggleVisibleHelpInformation = () => {
-		setIsVisibleHelpInformation( ( state: boolean ) => ! state );
-	};
 
 	return (
-		<div
-			className="clouansp-tab-panel clouansp-tab-panel--active"
-			data-panel="objects"
-			role="tabpanel"
-		>
-			<Flex gap={ 2 } direction="column" align="center">
-				<FlexBlock style={ { width: '100%' } }>
-					<Flex gap={ 4 } align="start" justify="space-between">
-						<FlexItem>
-							<Button
-								variant="tertiary"
-								onClick={ toggleVisibleHelpInformation }
-							>
-								{ __( 'Help Information', 'clouds-and-spaceships' ) }
-								{ isVisibleHelpInformation && (
-									<Popover
-										headerTitle={ __( 'Help Information', 'clouds-and-spaceships' ) }
-										expandOnMobile
-									>
-										<p
-											style={ {
-												padding: '0 1em',
-												width: 320,
-												maxWidth: '100%',
-											} }
-										>
-											{ __( 'Objects are clickable icons on the map that are linked to an infobox.', 'clouds-and-spaceships' ) }
-										</p>
-										<ol
-											style={ {
-												width: 320,
-												maxWidth: '100%',
-											} }
-										>
-											<li>
-												{ __(
-													'After creating a new object, you can toggle its display mode in the context sidebar.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'Click an object to pick it up — it follows the cursor.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'Click again or press Enter to place object',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'Press Esc to cancel current placement.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'Click empty canvas to place a new object at position.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													' Edit object contents it in the side panel. ',
-													'clouds-and-spaceships'
-												) }
-											</li>
-											<li>
-												{ __(
-													'While object seleted, Enter picks it up, arrow keys nudge, Ctrl/⌘+C & V copy & paste, Ctrl/⌘+D duplicates, Delete removes.',
-													'clouds-and-spaceships'
-												) }
-											</li>
-										</ol>
-									</Popover>
-								) }
-							</Button>
-						</FlexItem>
-						<Button
-							variant="primary"
-							icon={ plus }
-							onClick={ handleAdd }
-						>
-							{ __( 'Add Object', 'clouds-and-spaceships' ) }
-						</Button>
-					</Flex>
-				</FlexBlock>
+		<ItemsMode
+			title={ __( 'Objects', 'clouds-and-spaceships' ) }
+			count={ items.length }
+			loadState={ loadState }
+			addLabel={ __( 'Add object', 'clouds-and-spaceships' ) }
+			onAdd={ () =>
+				createAt( {
+					x: settings.width / 2,
+					y: settings.width / settings.aspectRatio / 2,
+				} )
+			}
+			searchLabel={ __( 'Search objects', 'clouds-and-spaceships' ) }
+			details={ details }
+			hint={ hint() }
+			shortcuts={ POINT_SHORTCUTS }
+			canvas={
 				<ObjectsCanvas
-					drawState={ drawState }
-					objects={ objects }
-					selectedObjectId={ selectedObjectId }
-					onSelect={ onSelect }
-					onDeselect={ onDeselect }
-					onPositionUpdate={ onPositionUpdate }
-					onPlace={ ( x, y ) => void handleCreateAt( x, y ) }
+					drawState={ settingsToDrawState( settings ) }
+					objects={ items }
+					selectedObjectId={ selected?.id ?? null }
+					onSelect={ onOpen }
+					onDeselect={ onClose }
+					onPositionUpdate={ ( id, x, y ) => onMove( id, { x, y } ) }
+					others={ others.layers }
+					isPlacing={ tool !== null }
+					onPlace={ createAt }
+					overlay={
+						<AddTools
+							choices={ OBJECT_DISPLAY_MODES }
+							icons={ OBJECT_MODE_ICONS }
+							active={ tool }
+							onSelect={ toggle }
+							others={ others }
+						/>
+					}
 				/>
-
+			}
+		>
+			{ ( search ) => (
 				<ObjectsList
-					objects={ objects }
-					onEdit={ ( obj ) => onSelect( obj.id ) }
-					onDuplicate={ ( id ) => void onDuplicate( id ) }
-					onDelete={ handleDelete }
+					objects={ items }
+					search={ search }
+					onSelect={ onOpen }
+					onDuplicate={ onDuplicate }
+					onDelete={ onDelete }
 				/>
-			</Flex>
-		</div>
+			) }
+		</ItemsMode>
 	);
 }

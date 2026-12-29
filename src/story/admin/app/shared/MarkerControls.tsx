@@ -1,14 +1,19 @@
+import { Button, RangeControl } from '@wordpress/components';
 import {
-	BaseControl,
-	Button,
-	RadioControl,
-	RangeControl,
-	__experimentalNumberControl as NumberControl,
-} from '@wordpress/components';
-import { image as imageIcon, trash } from '@wordpress/icons';
+	arrowDown,
+	arrowLeft,
+	arrowRight,
+	arrowUp,
+	image as imageIcon,
+	lineSolid,
+	positionCenter,
+} from '@wordpress/icons';
 import { __ } from '@wordpress/i18n';
 import ColorField from '../../../../shared/admin/ColorField';
-import MediaSelectButton from './MediaSelectButton';
+import ImageField from '../../../../shared/admin/ImageField';
+import NumberField from '../../../../shared/admin/NumberField';
+import SegmentedControl from '../../../../shared/admin/SegmentedControl';
+import { circleIcon } from '../../../../shared/admin/icons';
 import type { MarkerType, NodeMarkerType } from '../../../types';
 
 interface MarkerValues< T extends MarkerType | NodeMarkerType = MarkerType > {
@@ -29,12 +34,56 @@ interface Props< T extends MarkerType | NodeMarkerType >
 }
 
 const PRESETS = [
-	{ label: __( 'Top', 'clouds-and-spaceships' ), x: 0, y: -30 },
-	{ label: __( 'Bottom', 'clouds-and-spaceships' ), x: 0, y: 30 },
-	{ label: __( 'Left', 'clouds-and-spaceships' ), x: -30, y: 0 },
-	{ label: __( 'Right', 'clouds-and-spaceships' ), x: 30, y: 0 },
-	{ label: __( 'Center', 'clouds-and-spaceships' ), x: 0, y: 0 },
-] as const;
+	{
+		label: __( 'Top', 'clouds-and-spaceships' ),
+		icon: arrowUp,
+		x: 0,
+		y: -30,
+	},
+	{
+		label: __( 'Bottom', 'clouds-and-spaceships' ),
+		icon: arrowDown,
+		x: 0,
+		y: 30,
+	},
+	{
+		label: __( 'Left', 'clouds-and-spaceships' ),
+		icon: arrowLeft,
+		x: -30,
+		y: 0,
+	},
+	{
+		label: __( 'Right', 'clouds-and-spaceships' ),
+		icon: arrowRight,
+		x: 30,
+		y: 0,
+	},
+	{
+		label: __( 'Center', 'clouds-and-spaceships' ),
+		icon: positionCenter,
+		x: 0,
+		y: 0,
+	},
+];
+
+/** The marker types as segments, shared with the node dialog. */
+export const MARKER_TYPE_OPTIONS = [
+	{
+		value: 'inherit' as const,
+		label: __( 'Inherit', 'clouds-and-spaceships' ),
+		icon: lineSolid,
+	},
+	{
+		value: 'ring' as const,
+		label: __( 'Ring', 'clouds-and-spaceships' ),
+		icon: circleIcon,
+	},
+	{
+		value: 'icon' as const,
+		label: __( 'Icon', 'clouds-and-spaceships' ),
+		icon: imageIcon,
+	},
+];
 
 export default function MarkerControls<
 	T extends MarkerType | NodeMarkerType = MarkerType,
@@ -49,197 +98,116 @@ export default function MarkerControls<
 	allowInherit = false,
 	onChange,
 }: Props< T > ) {
-	return (
-		<div className="clouansp-marker-controls clouansp-grid clouansp-grid__12">
-			<div className="clouansp-grid__group clouansp-grid__span-full">
-				<RadioControl
-					label={ __( 'Type', 'clouds-and-spaceships' ) }
-					selected={ markerType }
-					options={ [
-						...( allowInherit
-							? [
-									{
-										label: __(
-											'Inherit from story',
-											'clouds-and-spaceships'
-										),
-										value: 'inherit',
-									},
-							  ]
-							: [] ),
-						{
-							label: __(
-								'Ring outline',
-								'clouds-and-spaceships'
-							),
-							value: 'ring',
-						},
-						{
-							label: __( 'Icon image', 'clouds-and-spaceships' ),
-							value: 'icon',
-						},
-					] }
-					onChange={ ( v ) => onChange( { markerType: v as T } ) }
-				/>
-			</div>
+	const px = __( 'px', 'clouds-and-spaceships' );
 
-			<div className="clouansp-grid__group">
-				<ColorField
-					label={ __( 'Color', 'clouds-and-spaceships' ) }
-					value={ markerColor }
-					onChange={ ( v ) => onChange( { markerColor: v } ) }
-				/>
-			</div>
-			<div className="clouansp-grid__group">
-				<RangeControl
-					label={
-						markerType === 'ring'
-							? __( 'Marker ring size', 'clouds-and-spaceships' )
-							: __( 'Marker icon size', 'clouds-and-spaceships' )
-					}
-					min={ 1 }
-					max={ 30 }
-					step={ 1 }
-					withInputField
-					value={ markerSize }
-					onChange={ ( v ) => onChange( { markerSize: v ?? 5 } ) }
-				/>
-			</div>
+	return (
+		<div className="clouansp-fields">
+			<SegmentedControl< NodeMarkerType >
+				label={ __( 'Marker type', 'clouds-and-spaceships' ) }
+				hideLabelFromVision
+				value={ markerType }
+				options={ MARKER_TYPE_OPTIONS.filter(
+					( option ) => allowInherit || option.value !== 'inherit'
+				) }
+				onChange={ ( v ) => onChange( { markerType: v as T } ) }
+			/>
+
+			<ColorField
+				label={ __( 'Color', 'clouds-and-spaceships' ) }
+				value={ markerColor }
+				onChange={ ( v ) => onChange( { markerColor: v } ) }
+			/>
+			<RangeControl
+				__next40pxDefaultSize
+				label={
+					markerType === 'icon'
+						? __( 'Icon size (px)', 'clouds-and-spaceships' )
+						: __( 'Ring size (px)', 'clouds-and-spaceships' )
+				}
+				min={ 1 }
+				max={ 30 }
+				step={ 1 }
+				withInputField
+				value={ markerSize }
+				onChange={ ( v ) => onChange( { markerSize: v ?? 5 } ) }
+			/>
 
 			{ markerType === 'icon' && (
 				<>
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<BaseControl
-							id="clouansp-marker-icon"
-							label={ __(
-								'Icon image',
+					<ImageField
+						imageId={ markerIconId ?? 0 }
+						imageUrl={ markerIconUrl }
+						label={ __( 'Icon image', 'clouds-and-spaceships' ) }
+						title={ __(
+							'Select marker icon',
+							'clouds-and-spaceships'
+						) }
+						onChange={ ( att ) =>
+							onChange( {
+								markerIconId: att ? att.id : null,
+								markerIconUrl: att ? att.url : '',
+							} )
+						}
+					/>
+					<div
+						className="clouansp-presets"
+						role="group"
+						aria-label={ __(
+							'Position on the node',
+							'clouds-and-spaceships'
+						) }
+					>
+						<span className="clouansp-presets__label">
+							{ __(
+								'Position on the node',
 								'clouds-and-spaceships'
 							) }
-						>
-							<div className="clouansp-actions-row">
-								{ markerIconUrl && (
-									<img
-										src={ markerIconUrl }
-										alt=""
-										style={ {
-											width: 32,
-											height: 32,
-											objectFit: 'contain',
-											border: '1px solid #ddd',
-											borderRadius: 4,
-										} }
-									/>
-								) }
-								<MediaSelectButton
-									title={ __(
-										'Select Marker Icon',
-										'clouds-and-spaceships'
-									) }
-									value={ markerIconId }
-									allowedTypes={ [ 'image' ] }
-									icon={ imageIcon }
-									onSelect={ ( att ) =>
-										onChange( {
-											markerIconId: att.id,
-											markerIconUrl: att.url,
-										} )
-									}
-								>
-									{ markerIconId
-										? __(
-												'Change icon',
-												'clouds-and-spaceships'
-										  )
-										: __(
-												'Select icon',
-												'clouds-and-spaceships'
-										  ) }
-								</MediaSelectButton>
-								{ markerIconId && (
-									<Button
-										variant="tertiary"
-										isDestructive
-										icon={ trash }
-										label={ __(
-											'Remove icon',
-											'clouds-and-spaceships'
-										) }
-										onClick={ () =>
-											onChange( {
-												markerIconId: null,
-												markerIconUrl: '',
-											} )
-										}
-									/>
-								) }
-							</div>
-						</BaseControl>
+						</span>
+						{ PRESETS.map( ( preset ) => (
+							<Button
+								key={ preset.label }
+								size="compact"
+								icon={ preset.icon }
+								label={ preset.label }
+								isPressed={
+									markerIconOffsetX === preset.x &&
+									markerIconOffsetY === preset.y
+								}
+								onClick={ () =>
+									onChange( {
+										markerIconOffsetX: preset.x,
+										markerIconOffsetY: preset.y,
+									} )
+								}
+							/>
+						) ) }
 					</div>
-
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<BaseControl
-							id="clouansp-marker-presets"
-							label={ __(
-								'Position preset',
-								'clouds-and-spaceships'
-							) }
-						>
-							<div className="clouansp-actions-row">
-								{ PRESETS.map( ( preset ) => (
-									<Button
-										key={ preset.label }
-										variant="secondary"
-										size="small"
-										isPressed={
-											markerIconOffsetX === preset.x &&
-											markerIconOffsetY === preset.y
-										}
-										onClick={ () =>
-											onChange( {
-												markerIconOffsetX: preset.x,
-												markerIconOffsetY: preset.y,
-											} )
-										}
-									>
-										{ preset.label }
-									</Button>
-								) ) }
-							</div>
-						</BaseControl>
-					</div>
-
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __(
-								'Offset X (px)',
-								'clouds-and-spaceships'
-							) }
+					<div className="clouansp-half">
+						<NumberField
+							label={ __( 'Offset X', 'clouds-and-spaceships' ) }
+							unit={ px }
 							min={ -100 }
 							max={ 100 }
 							step={ 1 }
 							value={ markerIconOffsetX }
 							onChange={ ( v ) =>
 								onChange( {
-									markerIconOffsetX:
-										parseFloat( v ?? '' ) || 0,
+									markerIconOffsetX: parseFloat( v ) || 0,
 								} )
 							}
 						/>
 					</div>
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __(
-								'Offset Y (px)',
-								'clouds-and-spaceships'
-							) }
+					<div className="clouansp-half">
+						<NumberField
+							label={ __( 'Offset Y', 'clouds-and-spaceships' ) }
+							unit={ px }
 							min={ -100 }
 							max={ 100 }
 							step={ 1 }
 							value={ markerIconOffsetY }
 							onChange={ ( v ) =>
 								onChange( {
-									markerIconOffsetY:
-										parseFloat( v ?? '' ) || 0,
+									markerIconOffsetY: parseFloat( v ) || 0,
 								} )
 							}
 						/>

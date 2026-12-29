@@ -13,6 +13,7 @@ add_filter('clouansp_admin_tabs', function (array $tabs): array {
 		'capability' => 'clouansp_manage_stories',
 		'callback'   => 'clouansp_story_suite_render_overview',
 		'priority'   => 40,
+		'icon'       => 'dashicons-randomize',
 	];
 	$tabs['substories'] = [
 		'menu_title' => __('Substories', 'clouds-and-spaceships'),
@@ -20,25 +21,37 @@ add_filter('clouansp_admin_tabs', function (array $tabs): array {
 		'capability' => 'edit_posts',
 		'callback'   => 'clouansp_story_suite_render_substories',
 		'priority'   => 41,
+		'icon'       => 'dashicons-editor-alignleft',
 	];
 	return $tabs;
 });
 
-/**
- * Hidden sub-page for the story editor (accessible by URL, not shown in menu).
- */
+/** Hidden page of the story editor, see clouansp_admin_register_editor_page(). */
 function clouansp_story_suite_register_menus(): void {
-	add_submenu_page(
-		'clouansp-settings',
-		__('Story Editor', 'clouds-and-spaceships'),
+	clouansp_admin_register_editor_page(
+		CLOUANSP_STORY_PAGE_EDITOR,
 		__('Story Editor', 'clouds-and-spaceships'),
 		'clouansp_manage_stories',
-		CLOUANSP_STORY_PAGE_EDITOR,
 		'clouansp_story_suite_render_editor'
 	);
-	remove_submenu_page('clouansp-settings', CLOUANSP_STORY_PAGE_EDITOR);
 }
-add_action('admin_menu', 'clouansp_story_suite_register_menus', 10);
+add_action('admin_menu', 'clouansp_story_suite_register_menus', 100);
+
+/** View, sorting and filters of the story list, from the request. */
+function clouansp_story_suite_read_list(): array {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only: selects what to display.
+	if (sanitize_key(wp_unslash($_GET['status'] ?? '')) === 'trash') {
+		return clouansp_admin_list_read_request(CLOUANSP_STORY_PAGE_SETTINGS, [], ['status' => 'trash']);
+	}
+	return clouansp_admin_list_read_request(CLOUANSP_STORY_PAGE_SETTINGS, [
+		'post_status' => CLOUANSP_ADMIN_LIST_STATUSES,
+		'story_map'   => 'post',
+	]);
+}
+
+function clouansp_story_suite_settings_url(): string {
+	return add_query_arg(['page' => CLOUANSP_STORY_PAGE_SETTINGS, 'view' => 'settings'], admin_url('admin.php'));
+}
 
 /**
  * Canonical page slug for the current request. The default tab is also served
@@ -73,13 +86,21 @@ function clouansp_story_suite_editor_data(): array {
 		? get_permalink($story->ID)
 		: '';
 
+
+	// "New story" in the map editor starts with that map. Anything that is not
+	// a usable map is ignored.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$preset_map = $is_new ? clouansp_story_suite_get_story_map(absint(wp_unslash($_GET['preset_map'] ?? 0))) : null;
+
 	return [
 		'storyId'         => $story_id,
 		'isNew'           => $is_new,
 		'status'          => $story ? $story->post_status : 'draft',
-		'title'           => $story ? $story->post_title : '',
+		'title'           => $story ? clouansp_map_suite_editable_text($story->post_title) : '',
 		'overviewUrl'     => add_query_arg(['page' => CLOUANSP_STORY_PAGE_SETTINGS], admin_url('admin.php')),
 		'viewUrl'         => $view_url ?: '',
+		'presetMapId'     => $preset_map ? $preset_map->ID : null,
+		'presetMapTitle'  => $preset_map ? clouansp_map_suite_plain_text(clouansp_admin_list_title($preset_map)) : '',
 		'substoryBaseUrl' => add_query_arg(['post_type' => 'clouansp_substory'], admin_url('edit.php')),
 	];
 }
@@ -94,17 +115,15 @@ function clouansp_story_suite_enqueue_admin_assets(): void {
 		return;
 	}
 
-	$css_file = CLOUANSP_DIR . 'build/story-admin/index.css';
-	if (file_exists($css_file)) {
-		wp_enqueue_style(
-			'clouansp-story-admin',
-			CLOUANSP_URL . 'build/story-admin/index.css',
-			[],
-			CLOUANSP_VERSION
-		);
-	}
-
 	$asset = clouansp_asset('story-admin/index');
+
+	wp_enqueue_style(
+		'clouansp-story-admin',
+		CLOUANSP_URL . 'build/story-admin/index.css',
+		[],
+		$asset['version']
+	);
+	wp_style_add_data('clouansp-story-admin', 'rtl', 'replace');
 
 	wp_enqueue_script(
 		'clouansp-story-admin',
@@ -130,7 +149,7 @@ function clouansp_story_suite_enqueue_admin_assets(): void {
 
 	wp_add_inline_script(
 		'clouansp-story-admin',
-		'window.clouanspStoryEditor = ' . wp_json_encode(clouansp_story_suite_editor_data()) . ';',
+		'window.clouanspStoryEditor = ' . wp_json_encode(clouansp_story_suite_editor_data(), JSON_HEX_TAG | JSON_HEX_AMP) . ';',
 		'before'
 	);
 
@@ -213,8 +232,7 @@ add_action('admin_init', function (): void {
 			$placeholder && wp_attachment_is_image($placeholder) ? $placeholder : 0
 		);
 
-		$return_page = sanitize_key($_GET['page'] ?? CLOUANSP_STORY_PAGE_SETTINGS);
-		wp_safe_redirect(add_query_arg(['page' => $return_page, 'settings-saved' => '1'], admin_url('admin.php')));
+		wp_safe_redirect(add_query_arg('settings-saved', '1', clouansp_story_suite_settings_url()));
 		exit;
 	}
 });
@@ -254,6 +272,6 @@ add_action('admin_init', function (): void {
 		}
 	}
 
-	wp_safe_redirect(add_query_arg(['page' => $page, $actions[$action] => '1'], admin_url('admin.php')));
+	wp_safe_redirect(clouansp_admin_list_return_url(clouansp_story_suite_read_list(), $actions[$action]));
 	exit;
 });

@@ -4,13 +4,16 @@ import {
 	RangeControl,
 	SelectControl,
 	TextControl,
-	__experimentalNumberControl as NumberControl,
 } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
-import MediaPicker from '../shared/MediaPicker';
-import IconPicker from '../shared/IconPicker';
 import ColorField from '../../../../shared/admin/ColorField';
+import ImageField from '../../../../shared/admin/ImageField';
+import NumberField from '../../../../shared/admin/NumberField';
+import Section from '../../../../shared/admin/Section';
+import SegmentedControl from '../../../../shared/admin/SegmentedControl';
+import IconPicker from '../shared/IconPicker';
 import InfoboxSection, { infoboxFormDefaults } from './shared/InfoboxSection';
+import { OBJECT_MODE_ICONS } from '../shared/choiceIcons';
 import { LABEL_FONTS } from '../shared/labelFonts';
 import {
 	OBJECT_DISPLAY_MODES,
@@ -20,7 +23,6 @@ import {
 } from '../../../choices';
 import type {
 	ObjectCanvasStyles,
-	ObjectDisplayMode,
 	ObjectFormData,
 	ObjectSavePayload,
 	ObjectType,
@@ -34,324 +36,259 @@ interface Props {
 	icons: LibraryIcon[];
 }
 
-const ICON_OPTIONS = [
-	{
-		label: __( 'From library', 'clouds-and-spaceships' ),
-		value: 'svg',
-	},
-	{
-		label: __( 'Custom image', 'clouds-and-spaceships' ),
-		value: 'image',
-	},
-];
+const MODE_OPTIONS = OBJECT_DISPLAY_MODES.map( ( mode ) => ( {
+	...mode,
+	icon: OBJECT_MODE_ICONS[ mode.value ],
+} ) );
 
+// `object_time` stays in the form data as a placeholder for a future timeline.
+// It has no control yet.
 export default function ObjectForm( { formData, onChange, icons }: Props ) {
-	function set< K extends keyof ObjectFormData >(
-		key: K,
-		val: ObjectFormData[ K ]
-	) {
-		onChange( { ...formData, [ key ]: val } );
+	function update( changes: Partial< ObjectFormData > ) {
+		onChange( { ...formData, ...changes } );
 	}
 
+	const px = __( 'px', 'clouds-and-spaceships' );
 	const isSvgSource = formData.icon_source !== 'image';
 	const isIconMode = formData.display_mode === 'icon';
 	const isTextMode = formData.display_mode === 'text';
 
 	return (
 		<>
-			{ /* ── Display mode ── */ }
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Display Settings', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid">
-					<div className="clouansp-grid__row">
-						<RadioControl
-							label={ __( 'Mode', 'clouds-and-spaceships' ) }
-							selected={ formData.display_mode }
-							options={ OBJECT_DISPLAY_MODES }
-							onChange={ ( v ) =>
-								set( 'display_mode', v as ObjectDisplayMode )
+			<Section title={ __( 'Display', 'clouds-and-spaceships' ) }>
+				<SegmentedControl
+					label={ __( 'Shown as', 'clouds-and-spaceships' ) }
+					hideLabelFromVision
+					iconsOnly
+					value={ formData.display_mode }
+					options={ MODE_OPTIONS }
+					onChange={ ( v ) => update( { display_mode: v } ) }
+				/>
+				{ isIconMode && (
+					<RadioControl
+						label={ __( 'Icon source', 'clouds-and-spaceships' ) }
+						selected={ isSvgSource ? 'svg' : 'image' }
+						options={ [
+							{
+								label: __(
+									'From library',
+									'clouds-and-spaceships'
+								),
+								value: 'svg',
+							},
+							{
+								label: __(
+									'Custom image',
+									'clouds-and-spaceships'
+								),
+								value: 'image',
+							},
+						] }
+						onChange={ ( v ) =>
+							update( { icon_source: v as 'svg' | 'image' } )
+						}
+					/>
+				) }
+				{ isIconMode && isSvgSource && (
+					<>
+						<IconPicker
+							icons={ icons }
+							selectedIconId={ formData.icon_image_id_svg }
+							onSelect={ ( id ) =>
+								update( { icon_image_id_svg: id } )
 							}
 						/>
-					</div>
-				</div>
-			</section>
-
-			{ /* ── Icon ── */ }
-			{ isIconMode && (
-				<section className="clouansp-modal-section">
-					<h3>{ __( 'Icon', 'clouds-and-spaceships' ) }</h3>
-					<div className="clouansp-grid">
-						<div className="clouansp-grid__row">
-							<RadioControl
-								label={ __(
-									'Icon source',
-									'clouds-and-spaceships'
-								) }
-								hideLabelFromVision
-								selected={ isSvgSource ? 'svg' : 'image' }
-								options={ ICON_OPTIONS }
-								onChange={ ( v ) =>
-									set( 'icon_source', v as 'svg' | 'image' )
-								}
-							/>
-						</div>
-						{ isSvgSource && (
-							<div className="clouansp-grid__row clouansp__fx-col">
-								<IconPicker
-									icons={ icons }
-									selectedIconId={
-										formData.icon_image_id_svg
-									}
-									onSelect={ ( id ) =>
-										set( 'icon_image_id_svg', id )
-									}
-								/>
-								<p className="description">
-									<ExternalLink
-										href={ window.clouanspMapSuite.iconsUrl }
-									>
-										{ __(
-											'Manage icon library',
-											'clouds-and-spaceships'
-										) }
-									</ExternalLink>
-								</p>
-							</div>
-						) }
-						{ ! isSvgSource && (
-							<div className="clouansp-grid__row">
-								<MediaPicker
-									imageId={ formData.icon_image_id_custom }
-									imageUrl={ formData.icon_image_url }
-									title={ __(
-										'Select Icon Image',
-										'clouds-and-spaceships'
-									) }
-									onChange={ ( att ) =>
-										onChange( {
-											...formData,
-											icon_image_id_custom: att
-												? att.id
-												: 0,
-											icon_image_url: att ? att.url : '',
-										} )
-									}
-								/>
-							</div>
-						) }
-					</div>
-				</section>
-			) }
-
-			{ /* ── Details ── */ }
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Details', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__row">
-						<TextControl
-							__next40pxDefaultSize
-							label={ __( 'Title', 'clouds-and-spaceships' ) }
-							value={ formData.title }
-							onChange={ ( v ) => set( 'title', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<SelectControl
-							label={ __( 'Type', 'clouds-and-spaceships' ) }
-							value={ formData.type }
-							options={ OBJECT_TYPES }
-							onChange={ ( v ) => set( 'type', v as ObjectType ) }
-						/>
-					</div>
-					{ /* Oops you found a placeholder for a future functionality. Please keep it commented out. */ }
-					{ /* <div className="clouansp-grid__group">
-						<NumberControl
-							label={ __(
-								'Object Time',
+						<ExternalLink href={ window.clouanspMapSuite.iconsUrl }>
+							{ __(
+								'Manage icon library',
 								'clouds-and-spaceships'
 							) }
-							value={ formData.object_time }
-							step={ 1 }
-							onChange={ ( v ) =>
-								set(
-									'object_time',
-									parseInt( v ?? '', 10 ) || 0
-								)
-							}
-						/>
-					</div> */ }
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __( 'X (px)', 'clouds-and-spaceships' ) }
-							value={ formData.x }
-							step={ 1 }
-							onChange={ ( v ) =>
-								set( 'x', parseInt( v ?? '', 10 ) || 0 )
-							}
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<NumberControl
-							label={ __( 'Y (px)', 'clouds-and-spaceships' ) }
-							value={ formData.y }
-							step={ 1 }
-							onChange={ ( v ) =>
-								set( 'y', parseInt( v ?? '', 10 ) || 0 )
-							}
-						/>
-					</div>
-				</div>
-			</section>
+						</ExternalLink>
+					</>
+				) }
+				{ isIconMode && ! isSvgSource && (
+					<ImageField
+						imageId={ formData.icon_image_id_custom }
+						imageUrl={ formData.icon_image_url }
+						title={ __(
+							'Select icon image',
+							'clouds-and-spaceships'
+						) }
+						onChange={ ( att ) =>
+							update( {
+								icon_image_id_custom: att ? att.id : 0,
+								icon_image_url: att ? att.url : '',
+							} )
+						}
+					/>
+				) }
+			</Section>
 
-			{ /* ── Infobox ── */ }
+			<Section title={ __( 'Details', 'clouds-and-spaceships' ) }>
+				<TextControl
+					__next40pxDefaultSize
+					label={ __( 'Title', 'clouds-and-spaceships' ) }
+					value={ formData.title }
+					onChange={ ( v ) => update( { title: v } ) }
+				/>
+				<SelectControl
+					__next40pxDefaultSize
+					label={ __( 'Type', 'clouds-and-spaceships' ) }
+					value={ formData.type }
+					options={ OBJECT_TYPES }
+					onChange={ ( v ) => update( { type: v as ObjectType } ) }
+				/>
+				<div className="clouansp-half">
+					<NumberField
+						label={ __( 'X', 'clouds-and-spaceships' ) }
+						unit={ px }
+						value={ formData.x }
+						step={ 1 }
+						onChange={ ( v ) =>
+							update( { x: parseInt( v, 10 ) || 0 } )
+						}
+					/>
+				</div>
+				<div className="clouansp-half">
+					<NumberField
+						label={ __( 'Y', 'clouds-and-spaceships' ) }
+						unit={ px }
+						value={ formData.y }
+						step={ 1 }
+						onChange={ ( v ) =>
+							update( { y: parseInt( v, 10 ) || 0 } )
+						}
+					/>
+				</div>
+			</Section>
+
 			<InfoboxSection formData={ formData } onChange={ onChange } />
 
-			{ /* ── Design ── */ }
-			<section className="clouansp-modal-section">
-				<h3>{ __( 'Design', 'clouds-and-spaceships' ) }</h3>
-				<div className="clouansp-grid clouansp-grid__12">
-					<div className="clouansp-grid__group clouansp-grid__span-full">
-						<RangeControl
-							label={
-								isIconMode
-									? __(
-											'Icon Size (px)',
-											'clouds-and-spaceships'
-									  )
-									: __( 'Size (px)', 'clouds-and-spaceships' )
-							}
-							min={ 8 }
-							max={ 128 }
-							step={ 1 }
-							value={ formData.style_size }
-							onChange={ ( v ) => set( 'style_size', v ?? 32 ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Background Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_bg }
-							onChange={ ( v ) => set( 'style_bg', v ) }
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<RangeControl
-							label={ __(
-								'Border Thickness (px)',
-								'clouds-and-spaceships'
-							) }
-							min={ 0 }
-							max={ 10 }
-							step={ 0.5 }
-							withInputField
-							value={ formData.style_border_width }
-							onChange={ ( v ) =>
-								set( 'style_border_width', v ?? 0 )
-							}
-						/>
-					</div>
-					<div className="clouansp-grid__group">
-						<ColorField
-							label={ __(
-								'Border Color',
-								'clouds-and-spaceships'
-							) }
-							value={ formData.style_border_color }
-							onChange={ ( v ) => set( 'style_border_color', v ) }
-						/>
-					</div>
+			<Section title={ __( 'Design', 'clouds-and-spaceships' ) }>
+				<RangeControl
+					__next40pxDefaultSize
+					label={
+						isIconMode
+							? __( 'Icon size (px)', 'clouds-and-spaceships' )
+							: __( 'Size (px)', 'clouds-and-spaceships' )
+					}
+					min={ 8 }
+					max={ 128 }
+					step={ 1 }
+					withInputField
+					value={ formData.style_size }
+					onChange={ ( v ) => update( { style_size: v ?? 32 } ) }
+				/>
+				<div className="clouansp-half">
+					<ColorField
+						label={ __( 'Background', 'clouds-and-spaceships' ) }
+						value={ formData.style_bg }
+						onChange={ ( v ) => update( { style_bg: v } ) }
+					/>
 				</div>
-			</section>
-
-			{ /* ── Text ── */ }
-			{ isTextMode && (
-				<section className="clouansp-modal-section">
-					<h3>{ __( 'Text', 'clouds-and-spaceships' ) }</h3>
-					<div className="clouansp-grid clouansp-grid__12">
-						<div className="clouansp-grid__group">
-							<SelectControl
+				<div className="clouansp-half">
+					<ColorField
+						label={ __( 'Border', 'clouds-and-spaceships' ) }
+						value={ formData.style_border_color }
+						onChange={ ( v ) =>
+							update( { style_border_color: v } )
+						}
+					/>
+				</div>
+				<RangeControl
+					__next40pxDefaultSize
+					label={ __(
+						'Border thickness (px)',
+						'clouds-and-spaceships'
+					) }
+					min={ 0 }
+					max={ 10 }
+					step={ 0.5 }
+					withInputField
+					value={ formData.style_border_width }
+					onChange={ ( v ) =>
+						update( { style_border_width: v ?? 0 } )
+					}
+				/>
+				{ isTextMode && (
+					<>
+						<SelectControl
+							__next40pxDefaultSize
+							label={ __( 'Font', 'clouds-and-spaceships' ) }
+							value={ formData.style_font_family }
+							options={ LABEL_FONTS }
+							onChange={ ( v ) =>
+								update( { style_font_family: v } )
+							}
+						/>
+						<div className="clouansp-half">
+							<NumberField
 								label={ __(
-									'Font Family',
+									'Font size',
 									'clouds-and-spaceships'
 								) }
-								value={ formData.style_font_family }
-								options={ LABEL_FONTS }
-								onChange={ ( v ) =>
-									set( 'style_font_family', v )
-								}
-							/>
-						</div>
-						<div className="clouansp-grid__group">
-							<NumberControl
-								label={ __(
-									'Font Size (px)',
-									'clouds-and-spaceships'
-								) }
+								unit={ px }
 								min={ 6 }
 								max={ 96 }
 								step={ 1 }
 								value={ formData.style_font_size }
 								onChange={ ( v ) =>
-									set(
-										'style_font_size',
-										parseInt( v ?? '', 10 ) || 14
-									)
+									update( {
+										style_font_size:
+											parseInt( v, 10 ) || 14,
+									} )
 								}
 							/>
 						</div>
-						<div className="clouansp-grid__group">
+						<div className="clouansp-half">
 							<ColorField
 								label={ __(
-									'Font Color',
+									'Font color',
 									'clouds-and-spaceships'
 								) }
 								value={ formData.style_text_color }
 								onChange={ ( v ) =>
-									set( 'style_text_color', v )
+									update( { style_text_color: v } )
 								}
 							/>
 						</div>
-					</div>
-				</section>
-			) }
-
-			{ /* ── Icon colors ── */ }
-			{ isIconMode && (
-				<section className="clouansp-modal-section">
-					<h3>{ __( 'Icon Colors', 'clouds-and-spaceships' ) }</h3>
-					<div className="clouansp-grid clouansp-grid__12">
-						<div className="clouansp-grid__group">
+					</>
+				) }
+				{ isIconMode && (
+					<>
+						<div className="clouansp-half">
 							<ColorField
 								label={ __(
-									'Fill Color',
+									'Icon fill',
 									'clouds-and-spaceships'
 								) }
 								value={ formData.style_fill }
-								onChange={ ( v ) => set( 'style_fill', v ) }
+								onChange={ ( v ) =>
+									update( { style_fill: v } )
+								}
 							/>
 						</div>
-						<div className="clouansp-grid__group">
+						<div className="clouansp-half">
 							<ColorField
 								label={ __(
-									'Stroke Color',
+									'Icon stroke',
 									'clouds-and-spaceships'
 								) }
 								value={ formData.style_stroke }
-								onChange={ ( v ) => set( 'style_stroke', v ) }
+								onChange={ ( v ) =>
+									update( { style_stroke: v } )
+								}
 							/>
 						</div>
-					</div>
-					<p className="description">
-						{ __(
-							'Fill and stroke recolor the icon artwork, and apply to SVG icons only.',
-							'clouds-and-spaceships'
-						) }
-					</p>
-				</section>
-			) }
+						<p className="clouansp-help">
+							{ __(
+								'Fill and stroke recolor SVG icons only.',
+								'clouds-and-spaceships'
+							) }
+						</p>
+					</>
+				) }
+			</Section>
 		</>
 	);
 }
@@ -395,6 +332,7 @@ export function defaultObjectFormData(
  * defaultObjectFormData. The context panel mirrors this onto the in-memory
  * object so edits preview immediately, which is also why it lives beside the
  * form: a style field added to one side has to appear on the other.
+ * @param formData
  */
 export function objectCanvasStylesFromForm(
 	formData: ObjectFormData

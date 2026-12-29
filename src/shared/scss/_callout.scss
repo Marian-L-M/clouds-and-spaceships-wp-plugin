@@ -1,0 +1,41 @@
+@use "tokens" as *;
+
+// A short warning or note inside a card, panel or dialog.
+// The React version is src/shared/admin/Callout.tsx.
+
+.clouansp-callout {
+	display: flex;
+	align-items: flex-start;
+	gap: $space-05;
+	margin: $space-05 0 0;
+	padding: $space-07;
+	border-inline-start: 4px solid $color-warning;
+	background: $color-warning-surface;
+	line-height: 20px;
+	color: $color-text;
+
+	.dashicons,
+	> svg {
+		flex-shrink: 0;
+		color: $color-warning-text;
+		fill: currentcolor;
+	}
+
+	&--info {
+		border-inline-start-color: $color-info;
+		background: $color-info-surface;
+
+		> svg {
+			color: $color-info-text;
+		}
+	}
+
+	&--error {
+		border-inline-start-color: $color-danger;
+		background: $color-danger-surface;
+
+		> svg {
+			color: $color-danger;
+		}
+	}
+}

@@ -7,15 +7,19 @@ defined('ABSPATH') || exit;
  * activation. Other roles can be granted them with a role management plugin
  * (e.g. Members).
  */
-const CLOUANSP_CAPABILITIES = ['clouansp_manage_maps', 'clouansp_manage_stories'];
+const CLOUANSP_CAPABILITIES = ['clouansp_manage_maps', 'clouansp_manage_stories', 'clouansp_manage_variables'];
+
+const CLOUANSP_ROLE_CAPABILITIES = [
+	'administrator' => CLOUANSP_CAPABILITIES,
+	'editor'        => ['clouansp_manage_variables'],
+];
 
 function clouansp_add_capabilities(): void {
-	$role = get_role('administrator');
-	if (! $role) {
-		return;
-	}
-	foreach (CLOUANSP_CAPABILITIES as $cap) {
-		$role->add_cap($cap);
+	foreach (CLOUANSP_ROLE_CAPABILITIES as $role_name => $caps) {
+		$role = get_role($role_name);
+		foreach ($role ? $caps : [] as $cap) {
+			$role->add_cap($cap);
+		}
 	}
 }
 

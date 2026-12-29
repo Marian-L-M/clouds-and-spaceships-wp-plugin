@@ -64,7 +64,7 @@ export default function ColorField( {
 						<span className="clouansp-color-field__swatch">
 							<ColorIndicator colorValue={ value } />
 						</span>
-						<span className="clouansp-color-field__value">
+						<span className="clouansp-color-field__value" dir="ltr">
 							{ rgbText }
 							{ alphaPct !== null && (
 								<span className="clouansp-color-field__alpha">

@@ -1,22 +1,29 @@
-import { useState, useEffect } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import {
-	BaseControl,
 	Button,
 	CheckboxControl,
-	Flex,
-	Modal,
-	RadioControl,
 	RangeControl,
 	SelectControl,
 	TextControl,
 	TextareaControl,
-	__experimentalNumberControl as NumberControl,
 } from '@wordpress/components';
-import { image as imageIcon, plus, trash } from '@wordpress/icons';
-import { __ } from '@wordpress/i18n';
-import SubstoryPicker from '../shared/SubstoryPicker';
+import { image as imageIcon, plus } from '@wordpress/icons';
+import { __, sprintf } from '@wordpress/i18n';
+import Callout from '../../../../shared/admin/Callout';
 import ColorField from '../../../../shared/admin/ColorField';
-import MediaSelectButton from '../shared/MediaSelectButton';
+import Dialog, { useDialogSave } from '../../../../shared/admin/Dialog';
+import ImageField from '../../../../shared/admin/ImageField';
+import NumberField from '../../../../shared/admin/NumberField';
+import SegmentedControl from '../../../../shared/admin/SegmentedControl';
+import {
+	circleIcon,
+	diamondIcon,
+	rectangleIcon,
+	symbolIcon,
+} from '../../../../shared/admin/icons';
+import { MARKER_TYPE_OPTIONS } from '../shared/MarkerControls';
+import { isSubstoryMissing, pathTitle } from '../shared/NodeSwatch';
+import SubstoryPicker from '../shared/SubstoryPicker';
 import { apiFetch } from '../../utils';
 import { NODE_BASE_RADIUS } from '../../canvas/canvas';
 import type {
@@ -25,7 +32,6 @@ import type {
 	NodeFormData,
 	IconType,
 	IconBgShape,
-	NodeMarkerType,
 } from '../../../types';
 
 // iconSize is stored as a multiplier of the node's base radius, which is what
@@ -38,23 +44,21 @@ const NODE_PX_MIN = Math.round( 0.25 * NODE_BASE_DIAMETER );
 const NODE_PX_MAX = Math.round( 3 * NODE_BASE_DIAMETER );
 
 interface Props {
-	nodeId: number | null; // null = new node
-	existingNode: StoryNode | null;
-	initialX: number; // 0–1 normalised canvas position
-	initialY: number;
+	node: StoryNode | null; // null = new node
+	position: { x: number; y: number }; // 0–1 normalised
 	paths: StoryPath[];
-	onSave: ( data: NodeFormData ) => void;
+	onSave: ( data: NodeFormData ) => Promise< unknown >;
+	onDelete: () => Promise< unknown >;
 	onClose: () => void;
 }
 
 function buildInitialForm(
 	node: StoryNode | null,
-	initialX: number,
-	initialY: number
+	{ x, y }: { x: number; y: number }
 ): NodeFormData {
 	return {
-		x: node?.x ?? initialX,
-		y: node?.y ?? initialY,
+		x,
+		y,
 		pathId: node?.pathId ?? null,
 		substoryId: node?.substoryId ?? null,
 		substoryLabel: node?.substoryTitle ?? '',
@@ -77,35 +81,81 @@ function buildInitialForm(
 	};
 }
 
-const SHAPE_OPTIONS: { value: IconType; label: string }[] = [
-	{ value: 'round', label: __( 'Round', 'clouds-and-spaceships' ) },
-	{ value: 'square', label: __( 'Square', 'clouds-and-spaceships' ) },
-	{ value: 'diamond', label: __( 'Diamond', 'clouds-and-spaceships' ) },
-	{ value: 'icon', label: __( 'Icon', 'clouds-and-spaceships' ) },
-	{ value: 'thumbnail', label: __( 'Thumbnail', 'clouds-and-spaceships' ) },
+const SHAPE_OPTIONS = [
+	{
+		value: 'round' as const,
+		label: __( 'Round', 'clouds-and-spaceships' ),
+		icon: circleIcon,
+	},
+	{
+		value: 'square' as const,
+		label: __( 'Square', 'clouds-and-spaceships' ),
+		icon: rectangleIcon,
+	},
+	{
+		value: 'diamond' as const,
+		label: __( 'Diamond', 'clouds-and-spaceships' ),
+		icon: diamondIcon,
+	},
+	{
+		value: 'icon' as const,
+		label: __( 'Icon', 'clouds-and-spaceships' ),
+		icon: symbolIcon,
+	},
+	{
+		value: 'thumbnail' as const,
+		label: __( 'Thumbnail', 'clouds-and-spaceships' ),
+		icon: imageIcon,
+	},
 ];
 
+const BACKGROUND_OPTIONS: { value: IconBgShape; label: string }[] = [
+	{ value: 'none', label: __( 'None', 'clouds-and-spaceships' ) },
+	{ value: 'round', label: __( 'Round', 'clouds-and-spaceships' ) },
+	{ value: 'square', label: __( 'Square', 'clouds-and-spaceships' ) },
+];
+
+function clampPercent( value: string ): number {
+	return Math.max( 0, Math.min( 1, ( parseFloat( value ) || 0 ) / 100 ) );
+}
+
+/**
+ * What an inheriting node's marker comes from, in words.
+ *
+ * @param {Object|undefined} path The node's path, if it has one.
+ */
+function inheritedFrom( path: StoryPath | undefined ): string {
+	return path
+		? sprintf(
+				/* translators: %s: path label. */
+				__(
+					'Uses the marker of the path %s.',
+					'clouds-and-spaceships'
+				),
+				pathTitle( path )
+		  )
+		: __( 'Uses the marker of the story.', 'clouds-and-spaceships' );
+}
+
 export default function NodeModal( {
-	nodeId,
-	existingNode,
-	initialX,
-	initialY,
+	node,
+	position,
 	paths,
 	onSave,
+	onDelete,
 	onClose,
 }: Props ) {
 	const [ form, setForm ] = useState< NodeFormData >( () =>
-		buildInitialForm( existingNode, initialX, initialY )
+		buildInitialForm( node, position )
 	);
-	const [ saving, setSaving ] = useState( false );
 	const [ newTitle, setNewTitle ] = useState( '' );
-	const [ creating, setCreating ] = useState( false );
+	const { busy, error, attempt, submit } = useDialogSave( onClose );
 
-	const isNew = nodeId === null;
-
-	useEffect( () => {
-		setForm( buildInitialForm( existingNode, initialX, initialY ) );
-	}, [ existingNode ] );
+	const isNew = node === null;
+	const isMissing =
+		node !== null &&
+		isSubstoryMissing( node ) &&
+		form.substoryId === node.substoryId;
 
 	function set< K extends keyof NodeFormData >(
 		key: K,
@@ -114,76 +164,111 @@ export default function NodeModal( {
 		setForm( ( p ) => ( { ...p, [ key ]: value } ) );
 	}
 
-	async function handleCreateSubstory() {
-		if ( ! newTitle.trim() ) return;
-		setCreating( true );
-		try {
-			const data = await apiFetch< {
-				id: number;
-				title: string;
-				editUrl: string;
-			} >( 'POST', '/substories', { title: newTitle } );
+	function createSubstory() {
+		if ( busy || ! newTitle.trim() ) {
+			return;
+		}
+		void attempt( async () => {
+			const data = await apiFetch< { id: number; title: string } >(
+				'POST',
+				'/substories',
+				{ title: newTitle }
+			);
 			set( 'substoryId', data.id );
 			set( 'substoryLabel', data.title );
 			setNewTitle( '' );
-		} catch {
-			/* create failures are silent */
-		} finally {
-			setCreating( false );
+		} );
+	}
+
+	function deleteNode() {
+		if (
+			// eslint-disable-next-line no-alert
+			window.confirm(
+				__(
+					'Delete this node and all of its connections?',
+					'clouds-and-spaceships'
+				)
+			)
+		) {
+			void submit( onDelete );
 		}
 	}
 
-	async function handleSave() {
-		setSaving( true );
-		await onSave( form );
-		setSaving( false );
-	}
+	const isPicture = form.iconType === 'icon' || form.iconType === 'thumbnail';
+	const saveLabel = isNew
+		? __( 'Add node', 'clouds-and-spaceships' )
+		: __( 'Save node', 'clouds-and-spaceships' );
 
 	return (
-		<Modal
+		<Dialog
 			title={
 				isNew
-					? __( 'Add Node', 'clouds-and-spaceships' )
-					: __( 'Edit Node', 'clouds-and-spaceships' )
+					? __( 'Add node', 'clouds-and-spaceships' )
+					: __( 'Edit node', 'clouds-and-spaceships' )
 			}
-			onRequestClose={ onClose }
-			size="medium"
-			className="clouansp-node-modal"
+			size="large"
+			onClose={ onClose }
+			error={ error }
+			footer={
+				<>
+					{ ! isNew && (
+						<Button
+							className="clouansp-dialog__secondary"
+							variant="secondary"
+							isDestructive
+							disabled={ busy }
+							onClick={ deleteNode }
+						>
+							{ __( 'Delete node', 'clouds-and-spaceships' ) }
+						</Button>
+					) }
+					<Button variant="tertiary" onClick={ onClose }>
+						{ __( 'Cancel', 'clouds-and-spaceships' ) }
+					</Button>
+					<Button
+						variant="primary"
+						isBusy={ busy }
+						disabled={ busy }
+						onClick={ () => submit( () => onSave( form ) ) }
+					>
+						{ busy
+							? __( 'Saving…', 'clouds-and-spaceships' )
+							: saveLabel }
+					</Button>
+				</>
+			}
 		>
-			<div className="clouansp-node-modal__body">
-				{ /* Substory connection */ }
-				<div className="clouansp-modal-section">
-					<h3>{ __( 'Substory Post', 'clouds-and-spaceships' ) }</h3>
-					<SubstoryPicker
-						substoryId={ form.substoryId }
-						substoryLabel={ form.substoryLabel }
-						onChange={ ( id, label ) => {
-							set( 'substoryId', id );
-							set( 'substoryLabel', label );
-						} }
-					/>
-
-					{ ! form.substoryId && (
-						<div style={ { marginTop: 10 } }>
-							<p
-								className="description"
-								style={ { marginBottom: 6 } }
-							>
-								{ __(
-									'Or create a new substory post:',
-									'clouds-and-spaceships'
-								) }
-							</p>
-							<Flex gap={ 2 } align="flex-end">
-								<div style={ { flex: 1 } }>
+			<div className="clouansp-dialog__columns">
+				<div>
+					<section className="clouansp-dialog__group">
+						<h2>{ __( 'Substory', 'clouds-and-spaceships' ) }</h2>
+						<div className="clouansp-fields">
+							{ isMissing && (
+								<Callout tone="warning">
+									{ __(
+										'The substory of this node was deleted. Choose another one below, or clear the field and give the node a title of its own.',
+										'clouds-and-spaceships'
+									) }
+								</Callout>
+							) }
+							<SubstoryPicker
+								substoryId={ form.substoryId }
+								substoryLabel={ form.substoryLabel }
+								onChange={ ( id, label ) => {
+									set( 'substoryId', id );
+									set( 'substoryLabel', label );
+								} }
+							/>
+							{ ! form.substoryId && (
+								<div className="clouansp-inline-add">
 									<TextControl
+										__next40pxDefaultSize
 										label={ __(
-											'New substory title',
+											'Or create a new substory',
 											'clouds-and-spaceships'
 										) }
-										hideLabelFromVision
 										placeholder={ __(
-											'New substory title…',
+											'Title of the substory',
 											'clouds-and-spaceships'
 										) }
 										value={ newTitle }
@@ -191,259 +276,199 @@ export default function NodeModal( {
 										onKeyDown={ (
 											e: React.KeyboardEvent
 										) => {
-											if ( e.key === 'Enter' )
-												handleCreateSubstory();
+											if ( e.key === 'Enter' ) {
+												createSubstory();
+											}
 										} }
 									/>
+									<Button
+										variant="secondary"
+										icon={ plus }
+										disabled={ busy || ! newTitle.trim() }
+										onClick={ createSubstory }
+									>
+										{ __(
+											'Create',
+											'clouds-and-spaceships'
+										) }
+									</Button>
 								</div>
-								<Button
-									variant="secondary"
-									icon={ plus }
-									isBusy={ creating }
-									disabled={ creating || ! newTitle.trim() }
-									onClick={ handleCreateSubstory }
-								>
-									{ creating
-										? __(
-												'Creating…',
-												'clouds-and-spaceships'
-										  )
-										: __(
-												'Create',
-												'clouds-and-spaceships'
-										  ) }
-								</Button>
-							</Flex>
-						</div>
-					) }
-				</div>
-
-				{ /* Title / excerpt overrides */ }
-				<div className="clouansp-modal-section">
-					<h3>
-						{ __( 'Display Overrides', 'clouds-and-spaceships' ) }
-					</h3>
-					<p className="description" style={ { marginBottom: 12 } }>
-						{ __(
-							'Leave blank to use the substory post’s title and excerpt.',
-							'clouds-and-spaceships'
-						) }
-					</p>
-					<div className="clouansp-grid clouansp-grid__12">
-						<div className="clouansp-grid__group clouansp-grid__span-full">
+							) }
 							<TextControl
-								label={ __( 'Title', 'clouds-and-spaceships' ) }
+								__next40pxDefaultSize
+								label={ __(
+									'Title override',
+									'clouds-and-spaceships'
+								) }
 								value={ form.titleOverride }
-								placeholder={
-									form.substoryLabel ||
-									__( 'Node title…', 'clouds-and-spaceships' )
-								}
+								placeholder={ form.substoryLabel }
 								onChange={ ( v ) => set( 'titleOverride', v ) }
 							/>
-						</div>
-						<div className="clouansp-grid__group clouansp-grid__span-full">
 							<TextareaControl
 								label={ __(
-									'Excerpt',
+									'Excerpt override',
+									'clouds-and-spaceships'
+								) }
+								help={ __(
+									'Leave empty to use the title and excerpt of the substory.',
 									'clouds-and-spaceships'
 								) }
 								rows={ 3 }
 								value={ form.excerptOverride }
-								placeholder={ __(
-									'Short description shown in the story window…',
-									'clouds-and-spaceships'
-								) }
 								onChange={ ( v ) =>
 									set( 'excerptOverride', v )
 								}
 							/>
 						</div>
-					</div>
-				</div>
+					</section>
 
-				{ /* Position */ }
-				<div className="clouansp-modal-section">
-					<h3>{ __( 'Position', 'clouds-and-spaceships' ) }</h3>
-					<div className="clouansp-grid clouansp-grid__12">
-						<div className="clouansp-grid__group">
-							<NumberControl
-								label={ __( 'X (%)', 'clouds-and-spaceships' ) }
-								min={ 0 }
-								max={ 100 }
-								step={ 0.1 }
-								value={ Math.round( form.x * 1000 ) / 10 }
+					<section className="clouansp-dialog__group">
+						<h2>
+							{ __(
+								'Path and position',
+								'clouds-and-spaceships'
+							) }
+						</h2>
+						<div className="clouansp-fields">
+							<SelectControl
+								__next40pxDefaultSize
+								label={ __(
+									'Story path',
+									'clouds-and-spaceships'
+								) }
+								value={
+									form.pathId !== null
+										? String( form.pathId )
+										: ''
+								}
+								options={ [
+									{
+										value: '',
+										label: __(
+											'— No path —',
+											'clouds-and-spaceships'
+										),
+									},
+									...paths.map( ( p ) => ( {
+										value: String( p.id ),
+										label: pathTitle( p ),
+									} ) ),
+								] }
 								onChange={ ( v ) =>
 									set(
-										'x',
-										Math.max(
-											0,
-											Math.min(
-												1,
-												( parseFloat( v ?? '' ) || 0 ) /
-													100
-											)
-										)
+										'pathId',
+										v ? parseInt( v, 10 ) : null
 									)
 								}
 							/>
+							<div className="clouansp-half">
+								<NumberField
+									label={ __( 'X', 'clouds-and-spaceships' ) }
+									unit="%"
+									min={ 0 }
+									max={ 100 }
+									step={ 0.1 }
+									value={ Math.round( form.x * 1000 ) / 10 }
+									onChange={ ( v ) =>
+										set( 'x', clampPercent( v ) )
+									}
+								/>
+							</div>
+							<div className="clouansp-half">
+								<NumberField
+									label={ __( 'Y', 'clouds-and-spaceships' ) }
+									unit="%"
+									min={ 0 }
+									max={ 100 }
+									step={ 0.1 }
+									value={ Math.round( form.y * 1000 ) / 10 }
+									onChange={ ( v ) =>
+										set( 'y', clampPercent( v ) )
+									}
+								/>
+							</div>
+							<p className="clouansp-help">
+								{ __(
+									'Measured from the top left of the map. You can also move the node on the canvas.',
+									'clouds-and-spaceships'
+								) }
+							</p>
 						</div>
-						<div className="clouansp-grid__group">
-							<NumberControl
-								label={ __( 'Y (%)', 'clouds-and-spaceships' ) }
-								min={ 0 }
-								max={ 100 }
-								step={ 0.1 }
-								value={ Math.round( form.y * 1000 ) / 10 }
-								onChange={ ( v ) =>
-									set(
-										'y',
-										Math.max(
-											0,
-											Math.min(
-												1,
-												( parseFloat( v ?? '' ) || 0 ) /
-													100
-											)
-										)
-									)
-								}
-							/>
-						</div>
-					</div>
-					<p className="description" style={ { marginTop: 6 } }>
-						{ __(
-							'% of canvas width/height from top-left. Also adjustable by clicking or dragging on the canvas.',
-							'clouds-and-spaceships'
-						) }
-					</p>
+					</section>
 				</div>
 
-				{ /* Icon settings */ }
-				<div className="clouansp-modal-section">
-					<h3>
-						{ __( 'Node Appearance', 'clouds-and-spaceships' ) }
-					</h3>
-					<div className="clouansp-grid clouansp-grid__12">
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<RadioControl
+				<div>
+					<section className="clouansp-dialog__group">
+						<h2>{ __( 'Appearance', 'clouds-and-spaceships' ) }</h2>
+						<div className="clouansp-fields">
+							<SegmentedControl< IconType >
 								label={ __( 'Shape', 'clouds-and-spaceships' ) }
-								selected={ form.iconType }
+								hideLabelFromVision
+								iconsOnly
+								value={ form.iconType }
 								options={ SHAPE_OPTIONS.filter(
 									( o ) =>
 										o.value !== 'thumbnail' ||
 										!! form.substoryId
 								) }
-								onChange={ ( v ) =>
-									set( 'iconType', v as IconType )
-								}
+								onChange={ ( v ) => set( 'iconType', v ) }
 							/>
 							{ form.iconType === 'thumbnail' && (
-								<p
-									className="description"
-									style={ { marginTop: 6 } }
-								>
+								<p className="clouansp-help">
 									{ __(
-										'Uses the substory’s featured image, clipped to a circle.',
+										'Uses the featured image of the substory, clipped to a circle.',
 										'clouds-and-spaceships'
 									) }
 								</p>
 							) }
 							{ ! form.substoryId && (
-								<p
-									className="description"
-									style={ { marginTop: 6, color: '#888' } }
-								>
+								<p className="clouansp-help">
 									{ __(
-										'Link a substory above to enable the Thumbnail option.',
+										'Choose a substory to use its thumbnail.',
 										'clouds-and-spaceships'
 									) }
 								</p>
 							) }
-						</div>
 
-						{ form.iconType === 'icon' && (
-							<div className="clouansp-grid__group clouansp-grid__span-full">
-								<BaseControl
-									id="clouansp-node-icon-image"
+							{ form.iconType === 'icon' && (
+								<ImageField
+									imageId={ form.iconId ?? 0 }
+									imageUrl=""
 									label={ __(
-										'Icon Image',
+										'Icon image',
 										'clouds-and-spaceships'
 									) }
-								>
-									<div className="clouansp-actions-row">
-										<MediaSelectButton
-											title={ __(
-												'Select Icon',
-												'clouds-and-spaceships'
-											) }
-											value={ form.iconId }
-											icon={ imageIcon }
-											onSelect={ ( att ) =>
-												set( 'iconId', att.id )
-											}
-										>
-											{ form.iconId
-												? `Icon #${ form.iconId }`
-												: __(
-														'Select Icon',
-														'clouds-and-spaceships'
-												  ) }
-										</MediaSelectButton>
-										{ form.iconId && (
-											<Button
-												variant="tertiary"
-												isDestructive
-												icon={ trash }
-												label={ __(
-													'Remove icon',
-													'clouds-and-spaceships'
-												) }
-												onClick={ () =>
-													set( 'iconId', null )
-												}
-											/>
-										) }
-									</div>
-								</BaseControl>
-							</div>
-						) }
-
-						{ /* Background (for icon and thumbnail) */ }
-						{ ( form.iconType === 'icon' ||
-							form.iconType === 'thumbnail' ) && (
-							<div className="clouansp-grid__group clouansp-grid__span-full">
-								<RadioControl
+									title={ __(
+										'Select icon',
+										'clouds-and-spaceships'
+									) }
+									onChange={ ( att ) =>
+										set( 'iconId', att ? att.id : null )
+									}
+								/>
+							) }
+							{ isPicture && (
+								<SegmentedControl< IconBgShape >
 									label={ __(
 										'Background shape',
 										'clouds-and-spaceships'
 									) }
-									selected={ form.iconBgShape }
-									options={ ( form.iconType === 'thumbnail'
-										? ( [ 'round', 'square' ] as const )
-										: ( [
-												'none',
-												'round',
-												'square',
-										  ] as const )
-									).map( ( s ) => ( {
-										value: s,
-										label:
-											s.charAt( 0 ).toUpperCase() +
-											s.slice( 1 ),
-									} ) ) }
+									value={ form.iconBgShape }
+									options={ BACKGROUND_OPTIONS.filter(
+										( o ) =>
+											o.value !== 'none' ||
+											form.iconType === 'icon'
+									) }
 									onChange={ ( v ) =>
-										set( 'iconBgShape', v as IconBgShape )
+										set( 'iconBgShape', v )
 									}
 								/>
-							</div>
-						) }
-						{ ( form.iconType === 'icon' ||
-							form.iconType === 'thumbnail' ) &&
-							form.iconBgShape !== 'none' && (
-								<div className="clouansp-grid__group">
+							) }
+							{ isPicture && form.iconBgShape !== 'none' && (
+								<div className="clouansp-half">
 									<ColorField
 										label={ __(
-											'Background color',
+											'Background',
 											'clouds-and-spaceships'
 										) }
 										value={ form.iconBgColor }
@@ -453,38 +478,36 @@ export default function NodeModal( {
 									/>
 								</div>
 							) }
-
-						{ ! [ 'icon', 'thumbnail' ].includes(
-							form.iconType
-						) && (
-							<div className="clouansp-grid__group">
+							{ ! isPicture && (
+								<div className="clouansp-half">
+									<ColorField
+										label={ __(
+											'Fill',
+											'clouds-and-spaceships'
+										) }
+										value={ form.iconColor }
+										onChange={ ( v ) =>
+											set( 'iconColor', v )
+										}
+									/>
+								</div>
+							) }
+							<div className="clouansp-half">
 								<ColorField
 									label={ __(
-										'Fill color',
+										'Border',
 										'clouds-and-spaceships'
 									) }
-									value={ form.iconColor }
-									onChange={ ( v ) => set( 'iconColor', v ) }
+									value={ form.iconBorderColor }
+									onChange={ ( v ) =>
+										set( 'iconBorderColor', v )
+									}
 								/>
 							</div>
-						) }
-
-						<div className="clouansp-grid__group">
-							<ColorField
-								label={ __(
-									'Border color',
-									'clouds-and-spaceships'
-								) }
-								value={ form.iconBorderColor }
-								onChange={ ( v ) =>
-									set( 'iconBorderColor', v )
-								}
-							/>
-						</div>
-						<div className="clouansp-grid__group">
 							<RangeControl
+								__next40pxDefaultSize
 								label={ __(
-									'Border width',
+									'Border width (px)',
 									'clouds-and-spaceships'
 								) }
 								min={ 0 }
@@ -496,15 +519,10 @@ export default function NodeModal( {
 									set( 'iconBorderWidth', v ?? 2 )
 								}
 							/>
-						</div>
-						<div className="clouansp-grid__group">
 							<RangeControl
+								__next40pxDefaultSize
 								label={ __(
 									'Size (px)',
-									'clouds-and-spaceships'
-								) }
-								help={ __(
-									'Width of the node on the canvas.',
 									'clouds-and-spaceships'
 								) }
 								min={ NODE_PX_MIN }
@@ -523,300 +541,197 @@ export default function NodeModal( {
 								}
 							/>
 						</div>
-					</div>
-				</div>
+					</section>
 
-				{ /* Path assignment */ }
-				<div className="clouansp-modal-section">
-					<h3>{ __( 'Story Path', 'clouds-and-spaceships' ) }</h3>
-					<SelectControl
-						label={ __( 'Path', 'clouds-and-spaceships' ) }
-						hideLabelFromVision
-						help={ __(
-							'Assign this node to a path to inherit its marker settings.',
-							'clouds-and-spaceships'
-						) }
-						value={
-							form.pathId !== null ? String( form.pathId ) : ''
-						}
-						options={ [
-							{
-								value: '',
-								label: __(
-									'— No path (use global settings) —',
-									'clouds-and-spaceships'
-								),
-							},
-							...paths.map( ( p ) => ( {
-								value: String( p.id ),
-								label: p.label || `Path #${ p.id }`,
-							} ) ),
-						] }
-						onChange={ ( v ) =>
-							set( 'pathId', v ? parseInt( v, 10 ) : null )
-						}
-					/>
-				</div>
-
-				{ /* Per-node marker override */ }
-				<div className="clouansp-modal-section">
-					<h3>
-						{ __(
-							'Individual Marker Override',
-							'clouds-and-spaceships'
-						) }
-					</h3>
-					<p className="description" style={ { marginBottom: 10 } }>
-						{ __(
-							'Overrides path and global settings for this node only. Leave a field unchecked to inherit.',
-							'clouds-and-spaceships'
-						) }
-					</p>
-
-					<div className="clouansp-grid clouansp-grid__12">
-						<div className="clouansp-grid__group clouansp-grid__span-full">
-							<RadioControl
+					<section className="clouansp-dialog__group">
+						<h2>
+							{ __( 'Active marker', 'clouds-and-spaceships' ) }
+						</h2>
+						<div className="clouansp-fields">
+							<SegmentedControl
 								label={ __(
 									'Marker type',
 									'clouds-and-spaceships'
 								) }
-								selected={ form.markerType }
-								options={ [
-									{
-										value: 'inherit',
-										label: __(
-											'Inherit',
-											'clouds-and-spaceships'
-										),
-									},
-									{
-										value: 'ring',
-										label: __(
-											'Ring',
-											'clouds-and-spaceships'
-										),
-									},
-									{
-										value: 'icon',
-										label: __(
-											'Icon',
-											'clouds-and-spaceships'
-										),
-									},
-								] }
-								onChange={ ( v ) =>
-									set( 'markerType', v as NodeMarkerType )
-								}
+								hideLabelFromVision
+								value={ form.markerType }
+								options={ MARKER_TYPE_OPTIONS }
+								onChange={ ( v ) => set( 'markerType', v ) }
 							/>
-						</div>
-
-						{ /* Color override */ }
-						<div className="clouansp-grid__group">
-							<CheckboxControl
-								label={ __(
-									'Color override',
-									'clouds-and-spaceships'
-								) }
-								checked={ form.markerColor !== null }
-								onChange={ ( checked ) =>
-									set(
-										'markerColor',
-										checked ? '#00aaff' : null
-									)
-								}
-							/>
-							{ form.markerColor !== null && (
-								<ColorField
-									label={ __(
-										'Marker color',
-										'clouds-and-spaceships'
+							{ form.markerType === 'inherit' && (
+								<p className="clouansp-help">
+									{ inheritedFrom(
+										paths.find(
+											( p ) => p.id === form.pathId
+										)
 									) }
-									value={ form.markerColor }
-									onChange={ ( v ) =>
-										set( 'markerColor', v )
-									}
-								/>
+								</p>
 							) }
-						</div>
-
-						{ /* Size override */ }
-						<div className="clouansp-grid__group">
-							<CheckboxControl
-								label={ __(
-									'Size override',
-									'clouds-and-spaceships'
-								) }
-								checked={ form.markerSize !== null }
-								onChange={ ( checked ) =>
-									set( 'markerSize', checked ? 5 : null )
-								}
-							/>
-							{ form.markerSize !== null && (
-								<RangeControl
-									label={ __(
-										'Marker size (px)',
-										'clouds-and-spaceships'
-									) }
-									hideLabelFromVision
-									min={ 1 }
-									max={ 30 }
-									step={ 1 }
-									withInputField
-									value={ form.markerSize }
-									onChange={ ( v ) =>
-										set( 'markerSize', v ?? 5 )
-									}
-								/>
-							) }
-						</div>
-
-						{ /* Icon picker — only when type is icon */ }
-						{ form.markerType === 'icon' && (
-							<div className="clouansp-grid__group clouansp-grid__span-full">
-								<BaseControl
-									id="clouansp-node-marker-icon"
+							{ form.markerType === 'icon' && (
+								<ImageField
+									imageId={ form.markerIconId ?? 0 }
+									imageUrl=""
 									label={ __(
 										'Marker icon',
 										'clouds-and-spaceships'
 									) }
-								>
-									<div className="clouansp-actions-row">
-										<MediaSelectButton
-											title={ __(
-												'Select Marker Icon',
+									title={ __(
+										'Select marker icon',
+										'clouds-and-spaceships'
+									) }
+									onChange={ ( att ) =>
+										set(
+											'markerIconId',
+											att ? att.id : null
+										)
+									}
+								/>
+							) }
+
+							<div className="clouansp-override">
+								<CheckboxControl
+									label={ __(
+										'Own color',
+										'clouds-and-spaceships'
+									) }
+									checked={ form.markerColor !== null }
+									onChange={ ( checked ) =>
+										set(
+											'markerColor',
+											checked ? '#00aaff' : null
+										)
+									}
+								/>
+								{ form.markerColor !== null && (
+									<ColorField
+										label={ __(
+											'Marker color',
+											'clouds-and-spaceships'
+										) }
+										value={ form.markerColor }
+										onChange={ ( v ) =>
+											set( 'markerColor', v )
+										}
+									/>
+								) }
+							</div>
+							<div className="clouansp-override">
+								<CheckboxControl
+									label={ __(
+										'Own size',
+										'clouds-and-spaceships'
+									) }
+									checked={ form.markerSize !== null }
+									onChange={ ( checked ) =>
+										set( 'markerSize', checked ? 5 : null )
+									}
+								/>
+								{ form.markerSize !== null && (
+									<RangeControl
+										__next40pxDefaultSize
+										label={ __(
+											'Marker size (px)',
+											'clouds-and-spaceships'
+										) }
+										min={ 1 }
+										max={ 30 }
+										step={ 1 }
+										withInputField
+										value={ form.markerSize }
+										onChange={ ( v ) =>
+											set( 'markerSize', v ?? 5 )
+										}
+									/>
+								) }
+							</div>
+
+							{ /* Offsets only matter for an icon marker. */ }
+							{ form.markerType === 'icon' && (
+								<>
+									<div className="clouansp-half clouansp-override">
+										<CheckboxControl
+											label={ __(
+												'Own offset X',
 												'clouds-and-spaceships'
 											) }
-											value={ form.markerIconId }
-											allowedTypes={ [ 'image' ] }
-											icon={ imageIcon }
-											onSelect={ ( att ) =>
-												set( 'markerIconId', att.id )
+											checked={
+												form.markerIconOffsetX !== null
 											}
-										>
-											{ form.markerIconId
-												? `Icon #${ form.markerIconId }`
-												: __(
-														'Select icon',
-														'clouds-and-spaceships'
-												  ) }
-										</MediaSelectButton>
-										{ form.markerIconId && (
-											<Button
-												variant="tertiary"
-												isDestructive
-												icon={ trash }
+											onChange={ ( checked ) =>
+												set(
+													'markerIconOffsetX',
+													checked ? 0 : null
+												)
+											}
+										/>
+										{ form.markerIconOffsetX !== null && (
+											<NumberField
 												label={ __(
-													'Remove marker icon',
+													'Offset X',
 													'clouds-and-spaceships'
 												) }
-												onClick={ () =>
-													set( 'markerIconId', null )
+												unit={ __(
+													'px',
+													'clouds-and-spaceships'
+												) }
+												min={ -100 }
+												max={ 100 }
+												step={ 1 }
+												value={ form.markerIconOffsetX }
+												onChange={ ( v ) =>
+													set(
+														'markerIconOffsetX',
+														parseFloat( v ) || 0
+													)
 												}
 											/>
 										) }
 									</div>
-								</BaseControl>
-							</div>
-						) }
-
-						{ /* Offset overrides — only when type is icon */ }
-						{ form.markerType === 'icon' && (
-							<>
-								<div className="clouansp-grid__group">
-									<CheckboxControl
-										label={ __(
-											'Offset X override',
-											'clouds-and-spaceships'
-										) }
-										checked={
-											form.markerIconOffsetX !== null
-										}
-										onChange={ ( checked ) =>
-											set(
-												'markerIconOffsetX',
-												checked ? 0 : null
-											)
-										}
-									/>
-									{ form.markerIconOffsetX !== null && (
-										<NumberControl
+									<div className="clouansp-half clouansp-override">
+										<CheckboxControl
 											label={ __(
-												'Offset X (px)',
+												'Own offset Y',
 												'clouds-and-spaceships'
 											) }
-											hideLabelFromVision
-											min={ -100 }
-											max={ 100 }
-											step={ 1 }
-											value={ form.markerIconOffsetX }
-											onChange={ ( v ) =>
-												set(
-													'markerIconOffsetX',
-													parseFloat( v ?? '' ) || 0
-												)
+											checked={
+												form.markerIconOffsetY !== null
 											}
-										/>
-									) }
-								</div>
-								<div className="clouansp-grid__group">
-									<CheckboxControl
-										label={ __(
-											'Offset Y override',
-											'clouds-and-spaceships'
-										) }
-										checked={
-											form.markerIconOffsetY !== null
-										}
-										onChange={ ( checked ) =>
-											set(
-												'markerIconOffsetY',
-												checked ? -30 : null
-											)
-										}
-									/>
-									{ form.markerIconOffsetY !== null && (
-										<NumberControl
-											label={ __(
-												'Offset Y (px)',
-												'clouds-and-spaceships'
-											) }
-											hideLabelFromVision
-											min={ -100 }
-											max={ 100 }
-											step={ 1 }
-											value={ form.markerIconOffsetY }
-											onChange={ ( v ) =>
+											onChange={ ( checked ) =>
 												set(
 													'markerIconOffsetY',
-													parseFloat( v ?? '' ) || 0
+													checked ? -30 : null
 												)
 											}
 										/>
-									) }
-								</div>
-							</>
-						) }
-					</div>
+										{ form.markerIconOffsetY !== null && (
+											<NumberField
+												label={ __(
+													'Offset Y',
+													'clouds-and-spaceships'
+												) }
+												unit={ __(
+													'px',
+													'clouds-and-spaceships'
+												) }
+												min={ -100 }
+												max={ 100 }
+												step={ 1 }
+												value={ form.markerIconOffsetY }
+												onChange={ ( v ) =>
+													set(
+														'markerIconOffsetY',
+														parseFloat( v ) || 0
+													)
+												}
+											/>
+										) }
+									</div>
+								</>
+							) }
+						</div>
+					</section>
 				</div>
 			</div>
-
-			<div className="clouansp-node-modal__footer">
-				<Button variant="tertiary" onClick={ onClose }>
-					{ __( 'Cancel', 'clouds-and-spaceships' ) }
-				</Button>
-				<Button
-					variant="primary"
-					isBusy={ saving }
-					disabled={ saving }
-					onClick={ handleSave }
-				>
-					{ saving
-						? __( 'Saving…', 'clouds-and-spaceships' )
-						: isNew
-						? __( 'Add Node', 'clouds-and-spaceships' )
-						: __( 'Save Node', 'clouds-and-spaceships' ) }
-				</Button>
-			</div>
-		</Modal>
+		</Dialog>
 	);
 }

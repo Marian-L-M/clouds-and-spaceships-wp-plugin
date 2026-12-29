@@ -1,44 +1,23 @@
 import { useState } from '@wordpress/element';
-import { Button, Flex } from '@wordpress/components';
+import { Button } from '@wordpress/components';
 import { listView, pencil, plus, trash } from '@wordpress/icons';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import PathModal from '../forms/PathModal';
 import PathNodesModal from '../forms/PathNodesModal';
-import type {
-	StoryNode,
-	StoryEdge,
-	StoryPath,
-	PathFormData,
-} from '../../../types';
+import { MARKER_TYPE_OPTIONS } from '../shared/MarkerControls';
+import { pathTitle } from '../shared/NodeSwatch';
+import type { SaveTracker } from '../../../../shared/admin/saves';
+import type { StoryGraph } from '../useStoryGraph';
+import type { StoryPath } from '../../../types';
 
 interface Props {
-	paths: StoryPath[];
-	nodes: StoryNode[];
-	edges: StoryEdge[];
-	onCreatePath: ( data: PathFormData ) => Promise< void >;
-	onUpdatePath: ( pathId: number, data: PathFormData ) => Promise< void >;
-	onDeletePath: ( pathId: number ) => void;
-	onQuickNodeCreate: (
-		substoryId: number,
-		pathId: number
-	) => Promise< StoryNode | undefined >;
-	onPathNodesApply: (
-		pathId: number,
-		orderedNodeIds: number[],
-		removedNodeIds: number[]
-	) => Promise< void >;
+	graph: StoryGraph;
+	saves: SaveTracker;
+	onDeletePath: ( path: StoryPath ) => void;
 }
 
-export default function PathsPanel( {
-	paths,
-	nodes,
-	edges,
-	onCreatePath,
-	onUpdatePath,
-	onDeletePath,
-	onQuickNodeCreate,
-	onPathNodesApply,
-}: Props ) {
+export default function PathsPanel( { graph, saves, onDeletePath }: Props ) {
+	const { paths, nodes, edges } = graph;
 	const [ modal, setModal ] = useState< {
 		open: boolean;
 		path: StoryPath | null;
@@ -47,183 +26,141 @@ export default function PathsPanel( {
 		null
 	);
 
-	async function handleSave( data: PathFormData ) {
-		if ( modal.path ) {
-			await onUpdatePath( modal.path.id, data );
-		} else {
-			await onCreatePath( data );
-		}
-		setModal( { open: false, path: null } );
-	}
-
 	return (
-		<div className="clouansp-panel clouansp-paths-panel">
-			<h2>{ __( 'Story Paths', 'clouds-and-spaceships' ) }</h2>
-			<p className="description">
-				{ __(
-					'Paths are chronological arrangements of substory nodes.',
-					'clouds-and-spaceships'
-				) }
-			</p>
-
-			<div style={ { marginBottom: 12 } }>
+		<div className="clouansp-page clouansp-mode__page">
+			<div className="clouansp-page__header">
+				<div>
+					<h2>{ __( 'Story paths', 'clouds-and-spaceships' ) }</h2>
+					<p className="clouansp-help">
+						{ __(
+							'A path is a chronological order of nodes with its own color and marker.',
+							'clouds-and-spaceships'
+						) }
+					</p>
+				</div>
 				<Button
 					variant="primary"
 					icon={ plus }
 					onClick={ () => setModal( { open: true, path: null } ) }
 				>
-					{ __( 'Add Path', 'clouds-and-spaceships' ) }
+					{ __( 'Add path', 'clouds-and-spaceships' ) }
 				</Button>
 			</div>
 
-			{ paths.length === 0 && (
-				<p className="description">
+			{ paths.length === 0 ? (
+				<p className="clouansp-page__empty">
 					{ __( 'No paths yet.', 'clouds-and-spaceships' ) }
 				</p>
-			) }
-
-			{ paths.length > 0 && (
-				<table className="wp-list-table widefat fixed striped">
-					<thead>
-						<tr>
-							<th style={ { width: 24 } }></th>
-							<th>{ __( 'Label', 'clouds-and-spaceships' ) }</th>
-							<th style={ { width: 80 } }>
-								{ __( 'Marker', 'clouds-and-spaceships' ) }
-							</th>
-							<th style={ { width: 60 } }>
-								{ __( 'Nodes', 'clouds-and-spaceships' ) }
-							</th>
-							<th style={ { width: 200 } }>
-								{ __( 'Actions', 'clouds-and-spaceships' ) }
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{ paths.map( ( path ) => (
-							<tr key={ path.id }>
-								<td>
-									<span
-										style={ {
-											display: 'inline-block',
-											width: 14,
-											height: 14,
-											borderRadius:
-												path.markerType === 'ring'
-													? '50%'
-													: 3,
-											background:
-												path.markerType === 'ring'
-													? 'transparent'
-													: path.markerColor,
-											border: `3px solid ${ path.markerColor }`,
-											verticalAlign: 'middle',
-										} }
-									/>
-								</td>
-								<td>
-									<strong>
-										{ path.label || `Path #${ path.id }` }
-									</strong>
-								</td>
-								<td style={ { fontSize: 12, color: '#666' } }>
-									{ path.markerType === 'ring'
-										? __( 'Ring', 'clouds-and-spaceships' )
-										: __(
-												'Icon',
-												'clouds-and-spaceships'
-										  ) }
-								</td>
-								<td>
-									{
-										nodes.filter(
-											( n ) => n.pathId === path.id
-										).length
-									}
-								</td>
-								<td>
-									<div className="clouansp-actions-row">
-										<Flex
-											direction="row"
-											align="center"
-											justify="end"
-											gap={ 0 }
-										>
-											<Button
-												size="compact"
-												variant="secondary"
-												icon={ listView }
-												label={ __(
-													'Manage nodes: order, connect, add or remove',
-													'clouds-and-spaceships'
-												) }
-												onClick={ () =>
-													setNodesModalPath( path )
-												}
-											>
-												{ __(
-													'Manage nodes',
-													'clouds-and-spaceships'
-												) }
-											</Button>
-											<Button
-												size="compact"
-												variant="secondary"
-												icon={ pencil }
-												label={ __(
-													'Edit',
-													'clouds-and-spaceships'
-												) }
-												style={ {
-													color: 'grey',
-													borderColor: 'grey',
-												} }
-												onClick={ () =>
-													setModal( {
-														open: true,
-														path,
-													} )
-												}
-											/>
-											<Button
-												size="compact"
-												variant="secondary"
-												icon={ trash }
-												isDestructive
-												label={ __(
-													'Delete',
-													'clouds-and-spaceships'
-												) }
-												onClick={ () => {
-													if (
-														window.confirm(
-															sprintf(
-																/* translators: %s: path label. */
-																__(
-																	'Delete path "%s"? Nodes will become unassigned.',
-																	'clouds-and-spaceships'
-																),
-																path.label
-															)
-														)
-													) {
-														onDeletePath( path.id );
-													}
-												} }
-											/>
-										</Flex>
-									</div>
-								</td>
+			) : (
+				<div className="clouansp-table-wrap">
+					<table className="clouansp-table">
+						<thead>
+							<tr>
+								<th scope="col">
+									{ __( 'Path', 'clouds-and-spaceships' ) }
+								</th>
+								<th scope="col">
+									{ __( 'Marker', 'clouds-and-spaceships' ) }
+								</th>
+								<th scope="col">
+									{ __( 'Nodes', 'clouds-and-spaceships' ) }
+								</th>
+								<th
+									scope="col"
+									className="clouansp-table__actions"
+								>
+									{ __( 'Actions', 'clouds-and-spaceships' ) }
+								</th>
 							</tr>
-						) ) }
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{ paths.map( ( path ) => (
+								<tr key={ path.id }>
+									<td>
+										<span className="clouansp-table__title">
+											<span
+												className="clouansp-dot clouansp-dot--square"
+												style={ {
+													background:
+														path.markerColor,
+												} }
+											/>
+											{ pathTitle( path ) }
+										</span>
+									</td>
+									<td>
+										{
+											MARKER_TYPE_OPTIONS.find(
+												( o ) =>
+													o.value === path.markerType
+											)?.label
+										}
+									</td>
+									<td>
+										{
+											nodes.filter(
+												( n ) => n.pathId === path.id
+											).length
+										}
+									</td>
+									<td className="clouansp-table__actions">
+										<Button
+											size="compact"
+											variant="secondary"
+											icon={ listView }
+											onClick={ () =>
+												setNodesModalPath( path )
+											}
+										>
+											{ __(
+												'Manage nodes',
+												'clouds-and-spaceships'
+											) }
+										</Button>
+										<Button
+											size="compact"
+											icon={ pencil }
+											label={ __(
+												'Edit path',
+												'clouds-and-spaceships'
+											) }
+											onClick={ () =>
+												setModal( {
+													open: true,
+													path,
+												} )
+											}
+										/>
+										<Button
+											size="compact"
+											icon={ trash }
+											isDestructive
+											label={ __(
+												'Delete path',
+												'clouds-and-spaceships'
+											) }
+											onClick={ () =>
+												onDeletePath( path )
+											}
+										/>
+									</td>
+								</tr>
+							) ) }
+						</tbody>
+					</table>
+				</div>
 			) }
 
 			{ modal.open && (
 				<PathModal
 					path={ modal.path }
-					onSave={ handleSave }
+					onSave={ ( form ) =>
+						saves.track( () =>
+							modal.path
+								? graph.updatePath( modal.path.id, form )
+								: graph.createPath( form )
+						)
+					}
 					onClose={ () => setModal( { open: false, path: null } ) }
 				/>
 			) }
@@ -233,8 +170,19 @@ export default function PathsPanel( {
 					path={ nodesModalPath }
 					nodes={ nodes }
 					edges={ edges }
-					onQuickNodeCreate={ onQuickNodeCreate }
-					onApply={ onPathNodesApply }
+					onAddSubstory={ ( substoryId ) =>
+						saves.track( () =>
+							graph.createPathNode(
+								substoryId,
+								nodesModalPath.id
+							)
+						)
+					}
+					onApply={ ( orderedIds ) =>
+						saves.track( () =>
+							graph.orderPath( nodesModalPath.id, orderedIds )
+						)
+					}
 					onClose={ () => setNodesModalPath( null ) }
 				/>
 			) }

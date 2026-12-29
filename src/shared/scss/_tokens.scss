@@ -1,29 +1,82 @@
-// Design tokens for every CNS admin surface. Everything visual resolves here.
+@use "sass:math";
+
+// Design tokens for every CNS admin surface. Everything visual resolves here:
+// feature stylesheets use these names and add no hex values of their own.
 
 // ── Surfaces & lines ─────────────────────────────────────────────────────────
-$color-surface:       #fff;
-$color-border:        #e0e0e0;
-$color-border-subtle: #f0f0f1;
+$color-surface:          #fff;
+$color-surface-subtle:   #f6f7f7;
+$color-surface-selected: #eef1fd;
+$color-surface-page:     #f0f0f0;
+$color-surface-rail:     #fafaf9;
+$color-border:           #e0e0e0;
+$color-border-subtle:    #f0f0f1;
+$color-border-control:   #949494;
 
 // ── Text ─────────────────────────────────────────────────────────────────────
-$color-text:       #1d2327;
-$color-text-soft:  #50575e;
-$color-text-muted: #646970;
+$color-text:         #1d2327;
+$color-text-soft:    #50575e;
+$color-text-muted:   #646970;
+$color-text-inverse: #fff;
 
 // ── Intent ───────────────────────────────────────────────────────────────────
-$color-accent:      #2271b1;
-$color-danger:      #b32d2e;
-$color-danger-dark: #7a1f1f;
+// The accent follows the user's admin color scheme. It is a CSS variable, so
+// Sass color functions cannot take it.
+$color-accent:          var(--wp-admin-theme-color, #3858e9);
+$color-danger:          #b32d2e;
+$color-danger-dark:     #7a1f1f;
+$color-danger-surface:  #fcf0f0;
+$color-success:         #00a878;
+$color-success-surface: #e0f7ef;
+$color-success-text:    #0b6b4f;
+$color-warning:         #fda006;
+$color-warning-surface: #fef3dc;
+$color-warning-text:    #7a4b00;
+$color-info:            #3da5f4;
+$color-info-surface:    #e6f2fe;
+$color-info-text:       #1d4f91;
+$color-master-surface:  #ede9fe;
+$color-master-text:     #5b21b6;
+$color-rose:            #f1536e;
 
 // ── Spacing ──────────────────────────────────────────────────────────────────
+$space-02: 0.25rem;
 $space-05: 0.5rem;
+$space-07: 0.75rem;
 $space-10: 1rem;
 $space-15: 1.5rem;
 $space-20: 2rem;
 
 // ── Shape ────────────────────────────────────────────────────────────────────
-$radius:     3px;
-$thumb-size: 3em;
+// $radius is for controls, cards and badges; $radius-float for anything that
+// floats above the page (popovers, dialogs, toolbars).
+$radius:       2px;
+$radius-float: 8px;
+$radius-full:  999px;
+$thumb-size:   48px;
+$shadow-float: 0 8px 24px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.12);
 
 // Content measure for prose that should not run the full screen width.
 $measure: 46rem;
+
+// ── Screen sizes ─────────────────────────────────────────────────────────────
+// From $bp-compact up, layouts stay side by side and shrink with fluid().
+// Below it, navigation becomes a dropdown menu and columns stack.
+$bp-compact: 1024px;
+$bp-design:  1440px;
+
+/// A length that grows from $min at $bp-compact to $max at $bp-design.
+@function fluid($min, $max) {
+	$slope: math.div($max - $min, $bp-design - $bp-compact);
+
+	$grow: calc(#{$min} + (100vw - #{$bp-compact}) * #{$slope});
+
+	@return clamp(#{$min}, #{$grow}, #{$max});
+}
+
+// ── Focus ────────────────────────────────────────────────────────────────────
+/// The focus ring of custom controls. An outline survives forced colors.
+@mixin focus-ring($offset: 2px) {
+	outline: 2px solid $color-accent;
+	outline-offset: $offset;
+}

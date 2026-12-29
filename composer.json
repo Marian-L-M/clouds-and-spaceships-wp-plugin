@@ -1,0 +1,15 @@
+{
+	"name": "marian-l-m/clouds-and-spaceships",
+	"description": "Development dependencies for the PHPUnit suite. Not part of the released plugin.",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"require-dev": {
+		"phpunit/phpunit": "^9.6",
+		"yoast/phpunit-polyfills": "^2.0"
+	},
+	"config": {
+		"platform": {
+			"php": "8.0"
+		}
+	}
+}

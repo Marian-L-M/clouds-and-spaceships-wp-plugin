@@ -1,104 +1,77 @@
-// Admin styles shared by the map and story editors.
-//
-// Rules the two editors style differently (panel padding, badge variants, the
-// settings grid) stay in each editor's own sheet.
+@use "tokens" as *;
 
-.clouansp-actions-row {
-	display: flex;
-	align-items: center;
-	gap: 2px;
+// Small parts shared by the map and story editors and the icon library.
+
+.clouansp-help {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.5;
+	color: $color-text-muted;
 }
 
 .clouansp-color-field {
+
+	.components-dropdown {
+		display: block;
+	}
+
 	&__toggle.components-button {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-		height: 40px;
-		padding: 0 12px;
-		border: 1px solid #949494;
-		border-radius: 2px;
-		background: #fff;
-		width: 100%;
 		justify-content: flex-start;
+		gap: $space-05;
+		width: 100%;
+		height: 40px;
+		padding: 0 $space-07;
+		border: 1px solid $color-border-control;
+		border-radius: $radius;
+		background: $color-surface;
 	}
 
 	&__value {
+		overflow: hidden;
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
-		color: #50575e;
+		text-overflow: ellipsis;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: $color-text-soft;
 	}
 
 	// Trailing " · 45%" shown only when the color is not fully opaque.
 	&__alpha {
-		color: #757575;
+		color: $color-text-muted;
 	}
 
 	// Checkerboard behind the swatch so partial opacity is visible rather
 	// than blending into the button's white background.
 	&__swatch {
+		$check: $color-border-control;
+
 		display: inline-flex;
-		border-radius: 50%;
-		background-image: linear-gradient(45deg, #c3c4c7 25%, transparent 25%),
-			linear-gradient(-45deg, #c3c4c7 25%, transparent 25%),
-			linear-gradient(45deg, transparent 75%, #c3c4c7 75%),
-			linear-gradient(-45deg, transparent 75%, #c3c4c7 75%);
+		flex-shrink: 0;
+		border-radius: $radius-full;
+		background-color: $color-surface;
+		background-image: conic-gradient(#{$check} 25%, transparent 0 50%, #{$check} 0 75%, transparent 0);
 		background-size: 8px 8px;
-		background-position:
-			0 0,
-			0 4px,
-			4px -4px,
-			-4px 0;
-		background-color: #fff;
-	}
-}
-
-.clouansp-row-actions {
-	a {
-		text-decoration: none;
-	}
-
-	.clouansp-delete-link {
-		color: #b32d2e;
-
-		&:hover {
-			color: #7a1f1f;
-		}
 	}
 }
 
 .clouansp-snackbar-list {
 	position: fixed;
-	bottom: 24px;
-	left: 200px;
+	inset-block-end: $space-15;
+	inset-inline-start: 200px;
 	z-index: 100010;
 
+	.folded & {
+		inset-inline-start: 76px;
+	}
+
 	@media screen and (max-width: 782px) {
-		left: 16px;
-		right: 16px;
-	}
-}
 
-.clouansp-tab {
-	padding: 10px 18px;
-	font-size: 13px;
-	font-weight: 500;
-	background: none;
-	border: none;
-	border-bottom: 3px solid transparent;
-	cursor: pointer;
-	color: #646970;
-	margin-bottom: -1px;
-	transition:
-		color 0.15s,
-		border-color 0.15s;
-
-	&:hover {
-		color: #1d2327;
-	}
-
-	&--active {
-		color: #1d2327;
-		border-bottom-color: #2271b1;
+		&,
+		.folded & {
+			inset-inline: $space-10;
+		}
 	}
 }

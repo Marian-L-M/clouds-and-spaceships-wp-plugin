@@ -15,10 +15,7 @@ if (
 	if (get_post_type($clouansp_map_id) === 'clouansp_map') {
 		wp_delete_post($clouansp_map_id, true);
 	}
-	wp_safe_redirect(add_query_arg(
-		['page' => sanitize_key($_GET['page'] ?? CLOUANSP_MAP_PAGE_SETTINGS_MAPS), 'deleted' => '1'],
-		admin_url('admin.php')
-	));
+	wp_safe_redirect(clouansp_admin_list_return_url(clouansp_map_suite_read_list(), 'deleted'));
 	exit;
 }
 
@@ -54,9 +51,6 @@ if (
 	update_option('clouansp_map_suite_zoom_accent_color', clouansp_map_suite_sanitize_optional_color(sanitize_text_field(wp_unslash($_POST['zoom_accent_color'] ?? ''))));
 
 	// Nothing archive-related is saved: the plugin publishes no map archive.
-	wp_safe_redirect(add_query_arg(
-		['page' => sanitize_key($_GET['page'] ?? CLOUANSP_MAP_PAGE_SETTINGS_MAPS), 'settings-saved' => '1'],
-		admin_url('admin.php')
-	));
+	wp_safe_redirect(add_query_arg('settings-saved', '1', clouansp_map_suite_settings_url()));
 	exit;
 }

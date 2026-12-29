@@ -14,6 +14,7 @@ add_filter('clouansp_admin_tabs', function (array $tabs): array {
 		'capability' => 'clouansp_manage_maps',
 		'callback'   => 'clouansp_map_suite_render_overview',
 		'priority'   => 30,
+		'icon'       => 'dashicons-location',
 	];
 	$tabs['icons'] = [
 		'menu_title' => __('Icons', 'clouds-and-spaceships'),
@@ -21,25 +22,33 @@ add_filter('clouansp_admin_tabs', function (array $tabs): array {
 		'capability' => 'clouansp_manage_maps',
 		'callback'   => 'clouansp_map_suite_render_icons',
 		'priority'   => 31,
+		'icon'       => 'dashicons-star-empty',
 	];
 	return $tabs;
 });
 
-/**
- * Register editor as a hidden sub-page (accessible by URL, not shown in menu).
- */
+/** Hidden page of the map editor, see clouansp_admin_register_editor_page(). */
 function clouansp_map_suite_register_menus(): void {
-	add_submenu_page(
-		'clouansp-settings',
-		__('Map Editor', 'clouds-and-spaceships'),
+	clouansp_admin_register_editor_page(
+		CLOUANSP_MAP_PAGE_EDITOR,
 		__('Map Editor', 'clouds-and-spaceships'),
 		'clouansp_manage_maps',
-		CLOUANSP_MAP_PAGE_EDITOR,
 		'clouansp_map_suite_render_editor'
 	);
-	remove_submenu_page('clouansp-settings', CLOUANSP_MAP_PAGE_EDITOR);
 }
-add_action('admin_menu', 'clouansp_map_suite_register_menus', 10);
+add_action('admin_menu', 'clouansp_map_suite_register_menus', 100);
+
+/** Sorting and filters of the map list, from the request. */
+function clouansp_map_suite_read_list(): array {
+	return clouansp_admin_list_read_request(CLOUANSP_MAP_PAGE_SETTINGS_MAPS, [
+		'post_status' => CLOUANSP_ADMIN_LIST_STATUSES,
+		'map_mode'    => ['map', 'master'],
+	]);
+}
+
+function clouansp_map_suite_settings_url(): string {
+	return add_query_arg(['page' => CLOUANSP_MAP_PAGE_SETTINGS_MAPS, 'view' => 'settings'], admin_url('admin.php'));
+}
 
 /**
  * Canonical page slug for the current request. The default tab is also served
@@ -136,7 +145,7 @@ function clouansp_map_suite_editor_data(): array {
 			$image_id      = (int) get_post_meta($parent->ID, '_clouansp_map_image_id', true);
 			$parent_maps[] = [
 				'map_id'    => $parent->ID,
-				'title'     => $parent->post_title ?: __('(no title)', 'clouds-and-spaceships'),
+				'title'     => clouansp_map_suite_plain_text($parent->post_title) ?: __('(no title)', 'clouds-and-spaceships'),
 				'thumbnail' => $image_id ? (wp_get_attachment_image_url($image_id, 'thumbnail') ?: '') : '',
 				'url'       => clouansp_map_suite_editor_url($parent->ID),
 			];
@@ -148,7 +157,7 @@ function clouansp_map_suite_editor_data(): array {
 		'mapId'              => $map_id,
 		'isNew'              => $is_new,
 		'status'             => $map ? $map->post_status : 'draft',
-		'title'              => $map ? $map->post_title : '',
+		'title'              => $map ? clouansp_map_suite_editable_text($map->post_title) : '',
 		'description'        => $map ? $map->post_content : '',
 		'width'              => (int) $meta['width'],
 		'aspectRatio'        => (float) $meta['aspect_ratio'],
@@ -205,14 +214,15 @@ function clouansp_map_suite_enqueue_admin_assets(): void {
 	}
 
 	// Load assets
+	$admin_asset = clouansp_asset( 'map-admin/index' );
+
 	wp_enqueue_style(
 		'clouansp-map-admin',
 		CLOUANSP_URL . 'build/map-admin/index.css',
 		[],
-		CLOUANSP_VERSION
+		$admin_asset['version']
 	);
-
-	$admin_asset = clouansp_asset( 'map-admin/index' );
+	wp_style_add_data('clouansp-map-admin', 'rtl', 'replace');
 
 	wp_enqueue_script(
 		'clouansp-map-admin',
@@ -231,6 +241,7 @@ function clouansp_map_suite_enqueue_admin_assets(): void {
 		'wpRestUrl' => rest_url('wp/v2'),
 		'nonce'     => wp_create_nonce('wp_rest'),
 		'iconsUrl'  => add_query_arg(['page' => CLOUANSP_MAP_PAGE_SETTINGS_ICONS], admin_url('admin.php')),
+		'canUpload' => current_user_can('upload_files'),
 	]);
 
 	// Both remaining screens mount a React app built on @wordpress/components.
@@ -243,14 +254,21 @@ function clouansp_map_suite_enqueue_admin_assets(): void {
 	if ($page === CLOUANSP_MAP_PAGE_EDITOR) {
 		wp_add_inline_script(
 			'clouansp-map-admin',
-			'window.clouanspMapEditor = ' . wp_json_encode(clouansp_map_suite_editor_data()) . ';',
+			'window.clouanspMapEditor = ' . wp_json_encode(clouansp_map_suite_editor_data(), JSON_HEX_TAG | JSON_HEX_AMP) . ';',
 			'before'
 		);
 		// Classic TinyMCE editor for the Description tab (wp.editor / wp.oldEditor).
 		wp_enqueue_editor();
-		// The editor's Stories tab is rendered by the map-panel bundle
+		// The editor's Stories mode is rendered by the map-panel bundle
 		// (src/map-panel/), enqueued from the story code.
 		clouansp_story_suite_enqueue_map_panel();
+		// The Preview mode shows wiki infoboxes the way the map page does.
+		foreach (['infobox', 'infobox-group', 'infobox-row'] as $name) {
+			$block = WP_Block_Type_Registry::get_instance()->get_registered("clouansp-wiki-suite/{$name}");
+			foreach ($block->style_handles ?? [] as $handle) {
+				wp_enqueue_style($handle);
+			}
+		}
 	}
 }
 

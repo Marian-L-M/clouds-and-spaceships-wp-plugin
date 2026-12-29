@@ -20,7 +20,7 @@ defined('ABSPATH') || exit;
  *   {{canvas}}       the map block for maps, the story block for stories. Both
  *                    read their ID from the post context when none is set.
  *   {{description}}  maps keep the description in post_content (the CNS editor's
- *                    Description tab); stories keep it in post_excerpt (the
+ *                    Description mode); stories keep it in post_excerpt (the
  *                    story editor's Description field), so they need different
  *                    blocks to show the same thing.
  */

@@ -4,7 +4,7 @@
  * Plugin Name:       Clouds and Spaceships
  * Plugin URI:        https://cloudsandspaceships.com/
  * Description:       A suite for Worldbuilders, Storytellers, and Mapmakers - Turn an image into an interactive canvas to create informational maps and stories, which can be linked with wiki articles and glossaries.
- * Version:           1.0.0
+ * Version:           2.0.0
  * Requires at least: 6.8
  * Requires PHP:      8.0
  * Author:            Marian Maschke
@@ -21,8 +21,8 @@ if (! defined('ABSPATH')) {
 	exit;
 }
 
-define('CLOUANSP_VERSION', '1.0.0');
-define('CLOUANSP_DB_VERSION', '1.0.0');
+define('CLOUANSP_VERSION', '2.0.0');
+define('CLOUANSP_DB_VERSION', '1.1.0');
 define('CLOUANSP_DIR', plugin_dir_path(__FILE__));
 define('CLOUANSP_URL', plugin_dir_url(__FILE__));
 
@@ -33,13 +33,17 @@ define('CLOUANSP_MAP_PAGE_SETTINGS_ICONS', 'clouansp-settings-icons');
 define('CLOUANSP_STORY_PAGE_EDITOR', 'clouansp-story-editor');
 define('CLOUANSP_STORY_PAGE_SETTINGS', 'clouansp-settings-stories');
 define('CLOUANSP_STORY_PAGE_SETTINGS_SUBSTORIES', 'clouansp-settings-substories');
+define('CLOUANSP_VARIABLES_PAGE', 'clouansp-settings-variables');
 
 // Shared foundations
 require_once CLOUANSP_DIR . 'includes/settings-page.php';
+require_once CLOUANSP_DIR . 'includes/settings-components.php';
+require_once CLOUANSP_DIR . 'includes/admin-list.php';
 require_once CLOUANSP_DIR . 'includes/capabilities.php';
 require_once CLOUANSP_DIR . 'includes/archive.php';
 require_once CLOUANSP_DIR . 'includes/cache.php';
 require_once CLOUANSP_DIR . 'includes/map-template.php';
+require_once CLOUANSP_DIR . 'includes/uid.php';
 
 // Info tab
 require_once CLOUANSP_DIR . 'includes/info/settings.php';
@@ -65,6 +69,16 @@ require_once CLOUANSP_DIR . 'includes/story/database.php';
 require_once CLOUANSP_DIR . 'includes/story/serializers.php';
 require_once CLOUANSP_DIR . 'includes/story/admin/menu.php';
 require_once CLOUANSP_DIR . 'includes/story/admin/api.php';
+
+// Data variables
+require_once CLOUANSP_DIR . 'includes/variables/database.php';
+require_once CLOUANSP_DIR . 'includes/variables/formula.php';
+require_once CLOUANSP_DIR . 'includes/variables/variables.php';
+require_once CLOUANSP_DIR . 'includes/variables/content.php';
+require_once CLOUANSP_DIR . 'includes/variables/admin.php';
+
+// Import / Export
+require_once CLOUANSP_DIR . 'includes/transfer/transfer.php';
 
 // Blocks
 function clouansp_register_blocks(): void {
@@ -103,6 +117,9 @@ function clouansp_maybe_upgrade_db(): void {
 	if (get_option('clouansp_db_version') !== CLOUANSP_DB_VERSION) {
 		clouansp_map_suite_create_tables();
 		clouansp_story_suite_create_tables();
+		clouansp_variables_create_tables();
+		// 1.1.0 came with a new capability.
+		clouansp_add_capabilities();
 		update_option('clouansp_db_version', CLOUANSP_DB_VERSION, false);
 	}
 }
@@ -118,6 +135,7 @@ function clouansp_activate(): void {
 	clouansp_story_suite_register_post_types();
 	clouansp_map_suite_create_tables();
 	clouansp_story_suite_create_tables();
+	clouansp_variables_create_tables();
 	update_option('clouansp_db_version', CLOUANSP_DB_VERSION, false);
 	flush_rewrite_rules();
 }

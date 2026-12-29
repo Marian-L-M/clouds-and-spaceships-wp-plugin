@@ -1,6 +1,7 @@
 import { __ } from "@wordpress/i18n";
 import { useState } from "@wordpress/element";
 import {
+  RichText,
   useBlockProps,
   InspectorControls,
   URLInput,
@@ -17,6 +18,7 @@ import {
   __experimentalNumberControl as NumberControl,
 } from "@wordpress/components";
 import { pencil, trash } from "@wordpress/icons";
+import { getRowHtml, setRowHtml } from "./text";
 import "./editor.scss";
 
 export default function Edit({ attributes, setAttributes }) {
@@ -64,10 +66,13 @@ export default function Edit({ attributes, setAttributes }) {
   }
 
   function saveItem() {
+	const current = editingIndex !== null ? items[editingIndex] : null;
 	const newItem = {
-	  id: editingIndex !== null ? items[editingIndex].id : String(Date.now()),
+	  id: current ? current.id : String(Date.now()),
 	  dt: draft.title,
 	  ddText: draft.text,
+	  // Text with data variables is only edited in the row itself.
+	  ddHtml: current?.ddHtml,
 	  linkUrl: draft.linkUrl,
 	  linkText: draft.linkText,
 	  linkNewTab: draft.linkNewTab,
@@ -83,6 +88,12 @@ export default function Edit({ attributes, setAttributes }) {
 	}
 
 	closeModal();
+  }
+
+  function updateText(index, html) {
+	setAttributes({
+	  items: items.map((item, i) => (i === index ? { ...item, ...setRowHtml(html) } : item)),
+	});
   }
 
   function removeItem(index) {
@@ -129,6 +140,12 @@ export default function Edit({ attributes, setAttributes }) {
 			value={draft.text}
 			onChange={(value) => setDraft((prev) => ({ ...prev, text: value }))}
 			rows={4}
+			disabled={editingIndex !== null && !!items[editingIndex].ddHtml}
+			help={
+			  editingIndex !== null && items[editingIndex].ddHtml
+				? __("This text contains data variables. Edit it directly in the infobox.", 'clouds-and-spaceships')
+				: __("To insert data variables, save the item and click its text in the infobox.", 'clouds-and-spaceships')
+			}
 		  />
 		  <NumberControl
 			label={__("Order", 'clouds-and-spaceships')}
@@ -202,7 +219,17 @@ export default function Edit({ attributes, setAttributes }) {
 			<dt>{item.dt || <em>{__("(empty term)", 'clouds-and-spaceships')}</em>}</dt>
 			<dd>
 			  <span>
-				{item.ddText}
+				<RichText
+				  tagName="span"
+				  value={getRowHtml(item)}
+				  onChange={(html) => updateText(index, html)}
+				  allowedFormats={["clouansp-wiki-suite/data-variable"]}
+				  disableLineBreaks
+				  // Keeps line breaks from the dialog, which allows them.
+				  preserveWhiteSpace
+				  placeholder={__("Description", 'clouds-and-spaceships')}
+				  aria-label={__("Description", 'clouds-and-spaceships')}
+				/>
 				{item.linkUrl && (
 				  <>
 					{" "}

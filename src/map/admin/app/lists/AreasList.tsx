@@ -1,78 +1,47 @@
-import { Button } from '@wordpress/components';
-import { copy, pencil, trash } from '@wordpress/icons';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import EntityTable from './EntityTable';
-import type { EntityColumn } from './EntityTable';
+import EntityList, { ColorDot } from './EntityList';
 import type { MapArea } from '../../../types';
 
 interface Props {
 	areas: MapArea[];
+	search: string;
 	onSelect: ( id: number ) => void;
 	onDuplicate: ( id: number ) => void;
 	onDelete: ( id: number ) => void;
 }
 
-const COLUMNS: EntityColumn< MapArea >[] = [
-	{
-		header: __( 'Title', 'clouds-and-spaceships' ),
-		render: ( area ) =>
-			area.title || __( '(no title)', 'clouds-and-spaceships' ),
-	},
-	{
-		header: __( 'Type', 'clouds-and-spaceships' ),
-		render: ( area ) => (
-			<span className="clouansp-badge clouansp-badge--type">{ area.type }</span>
-		),
-	},
-	{
-		header: __( 'Nodes', 'clouds-and-spaceships' ),
-		render: ( area ) => {
-			const count = ( area.nodes || [] ).length;
-			return sprintf(
-				/* translators: %d: number of nodes. */
-				_n( '%d node', '%d nodes', count, 'clouds-and-spaceships' ),
-				count
-			);
-		},
-	},
-];
-
-export default function AreasList( {
-	areas,
-	onSelect,
-	onDuplicate,
-	onDelete,
-}: Props ) {
+export default function AreasList( { areas, ...props }: Props ) {
 	return (
-		<EntityTable
-			items={ areas }
-			columns={ COLUMNS }
+		<EntityList
+			{ ...props }
+			rows={ areas.map( ( area ) => {
+				const count = ( area.nodes || [] ).length;
+				return {
+					id: area.id,
+					title:
+						area.title ||
+						__( '(no title)', 'clouds-and-spaceships' ),
+					meta: sprintf(
+						/* translators: %d: number of nodes. */
+						_n(
+							'%d node',
+							'%d nodes',
+							count,
+							'clouds-and-spaceships'
+						),
+						count
+					),
+					swatch: (
+						<ColorDot
+							color={ area.canvas_styles?.fill || '#2271b14d' }
+							border={ area.canvas_styles?.stroke || '#2271b1' }
+						/>
+					),
+				};
+			} ) }
 			emptyText={ __(
-				'No areas yet. Click “Add Area” to create one.',
+				'No areas yet. Click “Add area” to create one.',
 				'clouds-and-spaceships'
-			) }
-			renderActions={ ( area ) => (
-				<>
-					<Button
-						variant="secondary"
-						icon={ pencil }
-						label={ __( 'Edit', 'clouds-and-spaceships' ) }
-						onClick={ () => onSelect( area.id ) }
-					/>
-					<Button
-						variant="secondary"
-						icon={ copy }
-						label={ __( 'Duplicate', 'clouds-and-spaceships' ) }
-						onClick={ () => onDuplicate( area.id ) }
-					/>
-					<Button
-						variant="secondary"
-						icon={ trash }
-						isDestructive
-						label={ __( 'Delete', 'clouds-and-spaceships' ) }
-						onClick={ () => onDelete( area.id ) }
-					/>
-				</>
 			) }
 		/>
 	);

@@ -1,23 +1,26 @@
-import { Flex, FlexBlock } from '@wordpress/components';
 import { useRef, useEffect } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 
-import CanvasZoomWrap from './CanvasZoomWrap';
+import CanvasZoomWrap from '../../../../shared/admin/CanvasZoomWrap';
 import { usePickupDrag } from './usePickupDrag';
-import { drawObjectsOnCanvas, findObjectAtPoint } from '../../objects';
+import { paintMap } from '../../canvas';
+import { drawDimmedLayers } from '../../layers';
+import { drawObjectMarker, findObjectAtPoint } from '../../objects';
+import type { ItemCanvasProps } from '../useAddTool';
 import type { DrawState, MapObject } from '../../../types';
 
 interface ObjectDrag {
 	id: number;
 }
 
-interface Props {
+interface Props extends ItemCanvasProps {
 	drawState: DrawState;
 	objects: MapObject[];
 	selectedObjectId: number | null;
-	onSelect: ( id: number ) => void;
+	/** Whether it is selected now. */
+	onSelect: ( id: number ) => boolean;
 	onDeselect: () => void;
-	onPositionUpdate: ( id: number, x: number, y: number ) => Promise< void >;
-	onPlace: ( x: number, y: number ) => void;
+	onPositionUpdate: ( id: number, x: number, y: number ) => void;
 }
 
 interface CanvasState {
@@ -32,7 +35,10 @@ export default function ObjectsCanvas( {
 	onSelect,
 	onDeselect,
 	onPositionUpdate,
+	others,
+	isPlacing,
 	onPlace,
+	overlay,
 }: Props ) {
 	const stateRef = useRef< CanvasState >( {
 		objects: [],
@@ -42,17 +48,23 @@ export default function ObjectsCanvas( {
 
 	function redraw() {
 		const canvas = canvasRef.current;
-		if ( ! canvas ) return;
+		if ( ! canvas ) {
+			return;
+		}
 		const { objects: objs, selectedObjectId: selId } = stateRef.current;
 		const drag = dragRef.current;
-		drawObjectsOnCanvas(
-			canvas,
-			drawState,
-			objs,
-			selId,
-			drag?.payload.id ?? null,
-			drag?.cursor ?? null
-		);
+		void paintMap( canvas, drawState, async ( ctx ) => {
+			await drawDimmedLayers( ctx, others ?? {} );
+			for ( const object of objs ) {
+				const isCarried =
+					drag?.payload.id === object.id && drag.cursor !== null;
+				await drawObjectMarker(
+					ctx,
+					isCarried ? { ...object, ...drag.cursor } : object,
+					isCarried || object.id === selId
+				);
+			}
+		} );
 	}
 
 	const { canvasRef, dragRef } = usePickupDrag< ObjectDrag >( {
@@ -65,10 +77,10 @@ export default function ObjectsCanvas( {
 			);
 			return hit ? { id: hit.id } : null;
 		},
-		onPickup: ( drag ) => onSelect?.( drag.id ),
+		onPickup: ( drag ) => onSelect( drag.id ),
 		onDrop: ( drag, cursor ) => {
 			if ( cursor ) {
-				void onPositionUpdate?.(
+				onPositionUpdate(
 					drag.id,
 					Math.round( cursor.x ),
 					Math.round( cursor.y )
@@ -81,13 +93,17 @@ export default function ObjectsCanvas( {
 				: null,
 		onEmptyClick: ( coords ) => {
 			if ( stateRef.current.selectedObjectId ) {
-				onDeselect?.();
+				onDeselect();
 			} else {
-				onPlace?.( Math.round( coords.x ), Math.round( coords.y ) );
+				onPlace( coords );
 			}
 		},
+		isPlacing,
+		onPlace,
 		onEscapeIdle: () => {
-			if ( stateRef.current.selectedObjectId ) onDeselect?.();
+			if ( stateRef.current.selectedObjectId ) {
+				onDeselect();
+			}
 		},
 		redraw,
 	} );
@@ -97,17 +113,12 @@ export default function ObjectsCanvas( {
 	} ); // run after every render
 
 	return (
-		<Flex
-			className={ 'clouansp-objects-canvas-wrap' }
-			gap={ 4 }
-			direction="column"
-			align="center"
+		<CanvasZoomWrap
+			label={ __( 'Map with its objects', 'clouds-and-spaceships' ) }
+			hasKeys
+			overlay={ overlay }
 		>
-			<FlexBlock>
-				<CanvasZoomWrap>
-					<canvas ref={ canvasRef } />
-				</CanvasZoomWrap>
-			</FlexBlock>
-		</Flex>
+			<canvas ref={ canvasRef } />
+		</CanvasZoomWrap>
 	);
 }

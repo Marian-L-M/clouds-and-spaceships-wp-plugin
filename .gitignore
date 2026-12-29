@@ -36,3 +36,7 @@ tools/
 
 # macOS
 .DS_Store
+
+# PHPUnit suite (development only)
+vendor/
+.phpunit.result.cache

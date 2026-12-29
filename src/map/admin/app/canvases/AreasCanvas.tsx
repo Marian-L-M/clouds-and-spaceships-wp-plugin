@@ -1,18 +1,23 @@
 import { useRef, useEffect, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import {
-	drawAreasOnCanvas,
+	drawAreaShape,
 	findAreaAtPoint,
 	findNodeAtPoint,
 	insertAreaNode,
 	moveAreaNode,
 } from '../../areas';
-import { getCanvasCoords } from '../../canvas';
-import { isTypingTarget } from '../../utils';
+import { getCanvasCoords, paintMap } from '../../canvas';
+import { drawDimmedLayers } from '../../layers';
+import type { ItemCanvasProps } from '../useAddTool';
+import {
+	areCanvasKeysActive,
+	isFreeEscape,
+} from '../../../../shared/admin/canvasKeys';
 import type { DrawState, MapArea, Node, CanvasPoint } from '../../../types';
-import CanvasZoomWrap from './CanvasZoomWrap';
-import { Flex, FlexBlock } from '@wordpress/components';
+import CanvasZoomWrap from '../../../../shared/admin/CanvasZoomWrap';
 
-interface Props {
+interface Props extends ItemCanvasProps {
 	drawState: DrawState;
 	areas: MapArea[];
 	selectedAreaId: number | null;
@@ -53,6 +58,10 @@ export default function AreasCanvas( {
 	onDeselect,
 	onNodesChange,
 	onNodeFocusChange,
+	others,
+	isPlacing,
+	onPlace,
+	overlay,
 }: Props ) {
 	const canvasRef = useRef< HTMLCanvasElement >( null );
 
@@ -66,11 +75,13 @@ export default function AreasCanvas( {
 	// old node 3 following the cursor (and a click committed it there).
 	// Dropping the pickup whenever the node set changes keeps index and node
 	// in agreement. Moving a node keeps the count, so commits are unaffected.
-	const selectedNodeCount = ( areas.find( ( a ) => a.id === selectedAreaId )?.nodes || [] ).length;
+	const selectedNodeCount = (
+		areas.find( ( a ) => a.id === selectedAreaId )?.nodes || []
+	).length;
 	useEffect( () => {
 		setRepoNodeIdx( null );
 		setRepoCursor( null );
-	}, [ selectedNodeCount, selectedAreaId ] );
+	}, [ selectedNodeCount, selectedAreaId, isPlacing ] );
 
 	const stateRef = useRef< AreasCanvasState >( {
 		areas: [],
@@ -97,22 +108,33 @@ export default function AreasCanvas( {
 
 	useEffect( () => {
 		const canvas = canvasRef.current;
-		if ( ! canvas ) return;
-		drawAreasOnCanvas(
-			canvas,
-			drawState,
-			areas,
-			selectedAreaId,
-			repoNodeIdx,
-			repoCursor,
-			focusedNodeIdx
-		);
+		if ( ! canvas ) {
+			return;
+		}
+		void paintMap( canvas, drawState, async ( ctx, W, H ) => {
+			await drawDimmedLayers( ctx, others ?? {} );
+			for ( const area of areas ) {
+				// The nodes only matter for the selected area.
+				drawAreaShape(
+					ctx,
+					area,
+					W,
+					H,
+					area.id === selectedAreaId,
+					repoNodeIdx,
+					repoCursor,
+					focusedNodeIdx
+				);
+			}
+		} );
 	} );
 
 	// ── JSX event handlers — always read current props/state, no stale closures ──
 
 	function handleMouseMove( e: React.MouseEvent< HTMLCanvasElement > ) {
-		if ( repoNodeIdx === null ) return;
+		if ( repoNodeIdx === null ) {
+			return;
+		}
 		setRepoCursor( getCanvasCoords( canvasRef.current!, e.nativeEvent ) );
 	}
 
@@ -122,6 +144,14 @@ export default function AreasCanvas( {
 		const ctx = canvas.getContext( '2d' )!;
 		const W = canvas.width;
 		const H = canvas.height;
+
+		if ( isPlacing ) {
+			// The second click of a double click would place another one.
+			if ( e.detail < 2 ) {
+				onPlace( { x, y } );
+			}
+			return;
+		}
 
 		if ( repoNodeIdx !== null ) {
 			const area = areas.find( ( a ) => a.id === selectedAreaId );
@@ -195,7 +225,7 @@ export default function AreasCanvas( {
 				repoCursor: cursor,
 			} = stateRef.current;
 
-			if ( e.key === 'Escape' ) {
+			if ( isFreeEscape( e ) ) {
 				if ( nodeIdx !== null ) {
 					setRepoNodeIdx( null );
 					setRepoCursor( null );
@@ -207,12 +237,9 @@ export default function AreasCanvas( {
 				return;
 			}
 
-			if ( e.key !== 'Enter' ) return;
-			// Enter already has a job in form fields and on focused
-			// buttons/links — don't commit the node from there.
-			if ( isTypingTarget( e ) ) return;
-			if ( ( e.target as HTMLElement | null )?.closest?.( 'button, a' ) )
+			if ( e.key !== 'Enter' || ! areCanvasKeysActive() ) {
 				return;
+			}
 			if ( nodeIdx !== null && cursor ) {
 				e.preventDefault();
 				const area = areaList.find( ( a ) => a.id === selId );
@@ -239,23 +266,22 @@ export default function AreasCanvas( {
 
 	const isRepositioning = repoNodeIdx !== null;
 	return (
-		<Flex
-			className={ `clouansp-objects-canvas-wrap${
-				isRepositioning ? ' clouansp-canvas--repositioning' : ''
-			}` }
-			gap={ 4 }
-			direction="column"
-			align="center"
+		<div
+			className={ `clouansp-node-canvas${
+				isRepositioning ? ' is-repositioning' : ''
+			}${ isPlacing ? ' is-placing' : '' }` }
 		>
-			<FlexBlock>
-				<CanvasZoomWrap>
-					<canvas
-						ref={ canvasRef }
-						onClick={ handleClick }
-						onMouseMove={ handleMouseMove }
-					/>
-				</CanvasZoomWrap>
-			</FlexBlock>
-		</Flex>
+			<CanvasZoomWrap
+				label={ __( 'Map with its areas', 'clouds-and-spaceships' ) }
+				hasKeys
+				overlay={ overlay }
+			>
+				<canvas
+					ref={ canvasRef }
+					onClick={ handleClick }
+					onMouseMove={ handleMouseMove }
+				/>
+			</CanvasZoomWrap>
+		</div>
 	);
 }

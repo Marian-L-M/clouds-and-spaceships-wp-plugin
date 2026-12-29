@@ -39,14 +39,20 @@ function clouansp_wiki_register_settings(): void {
  */
 function clouansp_sanitize_wiki_settings( $input ): array {
     $input   = is_array( $input ) ? $input : [];
-    $section = sanitize_key( $input['_section'] ?? 'wiki' );
+    $section = sanitize_key( $input['_section'] ?? '' );
     $stored  = (array) get_option( 'clouansp_wiki_settings', [] );
 
-    $output = 'glossary' === $section
-        ? clouansp_sanitize_wiki_glossary_section( $input )
-        : clouansp_sanitize_wiki_section( $input );
+    // The first save on a new site gets here twice: update_option() hands its
+    // result to add_option(), which cleans it again. That result has no
+    // _section any more, only the keys of the section that was saved.
+    $has = static fn( string $name ): bool => $section === $name
+        || ( '' === $section && isset( $input[ "{$name}_enabled" ] ) );
 
-    return array_merge( $stored, $output );
+    return array_merge(
+        $stored,
+        $has( 'wiki' ) ? clouansp_sanitize_wiki_section( $input ) : [],
+        $has( 'glossary' ) ? clouansp_sanitize_wiki_glossary_section( $input ) : []
+    );
 }
 
 /** Keys owned by the Wiki tab. */
@@ -148,7 +154,18 @@ function clouansp_wiki_maybe_schedule_rewrite_flush( $old_value, $new_value ): v
 // Flag on first-ever save too.
 add_action( 'add_option_clouansp_wiki_settings', 'clouansp_schedule_rewrite_flush' );
 
-// ── Infobox colour overrides ──────────────────────────────────────────────────
+// ── Term preview ──────────────────────────────────────────────────────────────
+
+add_action( 'admin_enqueue_scripts', 'clouansp_wiki_enqueue_term_preview' );
+
+/** The Glossary tab previews a term with the stylesheet the public pages use. */
+function clouansp_wiki_enqueue_term_preview( string $hook ): void {
+    if ( str_contains( $hook, clouansp_admin_page_slug( 'glossary' ) ) ) {
+        wp_enqueue_style( 'clouansp-wiki-glossary-term', CLOUANSP_URL . 'assets/css/glossary-term.css', [], CLOUANSP_VERSION );
+    }
+}
+
+// ── Infobox overrides ────────────────────────────────────────────────────────
 //
 // These are deliberately plugin-private custom properties rather than the
 // theme's `--wp--preset--color--*` presets. The rule is scoped to the infobox
@@ -170,10 +187,6 @@ function clouansp_wiki_enqueue_infobox_styles(): void {
     $text     = (string) clouansp_get_wiki_setting( 'infobox_text_color',     '' );
     $title    = (string) clouansp_get_wiki_setting( 'infobox_title_color',    '' );
 
-    if ( ! $bg && ! $contrast && ! $accent && ! $text && ! $title ) {
-        return;
-    }
-
     $rules = '';
     if ( $bg )       $rules .= '--clouansp-wiki-infobox-bg:' . sanitize_hex_color( $bg ) . ';';
     if ( $contrast ) $rules .= '--clouansp-wiki-infobox-title-bg:' . sanitize_hex_color( $contrast ) . ';';
@@ -181,7 +194,16 @@ function clouansp_wiki_enqueue_infobox_styles(): void {
     if ( $text )     $rules .= '--clouansp-wiki-infobox-text:' . sanitize_hex_color( $text ) . ';';
     if ( $title )    $rules .= '--clouansp-wiki-infobox-title-text:' . sanitize_hex_color( $title ) . ';';
 
-    $css = '.wp-block-clouansp-wiki-suite-infobox{' . $rules . '}';
+    $css = $rules ? '.wp-block-clouansp-wiki-suite-infobox{' . $rules . '}' : '';
+
+    // Map and story drawers share this width, including on pages without a wiki.
+    $width = clouansp_get_wiki_setting( 'infobox_width', '' );
+    if ( is_numeric( $width ) ) {
+        $css .= ':root{--clouansp-wiki-infobox-width:' . (int) $width . 'px;}';
+    }
+    if ( '' === $css ) {
+        return;
+    }
 
     wp_register_style( 'clouansp-wiki-infobox-overrides', false, [], CLOUANSP_VERSION );
     wp_enqueue_style( 'clouansp-wiki-infobox-overrides' );
@@ -250,6 +272,7 @@ add_filter( 'clouansp_admin_tabs', function ( array $tabs ): array {
         'capability' => 'manage_options',
         'callback'   => 'clouansp_wiki_admin_render_tab',
         'priority'   => 20,
+        'icon'       => 'dashicons-media-text',
     ];
     $tabs['glossary'] = [
         'menu_title' => __( 'Glossary', 'clouds-and-spaceships' ),
@@ -257,6 +280,7 @@ add_filter( 'clouansp_admin_tabs', function ( array $tabs ): array {
         'capability' => 'manage_options',
         'callback'   => 'clouansp_wiki_admin_render_glossary_tab',
         'priority'   => 21,
+        'icon'       => 'dashicons-tag',
     ];
     return $tabs;
 } );

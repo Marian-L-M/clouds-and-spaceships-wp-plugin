@@ -34,6 +34,7 @@ export default function DescriptionPanel( {
 		const textarea = document.getElementById(
 			EDITOR_ID
 		) as HTMLTextAreaElement | null;
+		const original = textarea?.value;
 
 		// Text-mode (Quicktags) edits land directly in the textarea.
 		const onInput = () => onChangeRef.current( textarea?.value ?? '' );
@@ -58,6 +59,17 @@ export default function DescriptionPanel( {
 		}
 
 		return () => {
+			// Buttons of the text mode and some of TinyMCE change the text
+			// without an event, so the last word is what the editor holds now.
+			// Untouched text stays as it is stored: TinyMCE reformats it.
+			const editor = window.tinymce?.get( EDITOR_ID );
+			if ( editor && ! editor.isHidden() ) {
+				if ( editor.isDirty() ) {
+					onChangeRef.current( editor.getContent() );
+				}
+			} else if ( textarea && textarea.value !== original ) {
+				onChangeRef.current( textarea.value );
+			}
 			textarea?.removeEventListener( 'input', onInput );
 			ed?.remove?.( EDITOR_ID );
 		};
@@ -76,19 +88,20 @@ export default function DescriptionPanel( {
 	}
 
 	return (
-		<div
-			className="clouansp-tab-panel clouansp-tab-panel--active"
-			data-panel="description"
-			role="tabpanel"
-		>
-			<div className="clouansp-desc-editor">
-				<div className="clouansp-desc-editor__header">
-					<p className="description">
-						{ __(
-							'Description of the current map.\n Displayed underneath map element.',
-							'clouds-and-spaceships'
-						) }
-					</p>
+		<div className="clouansp-mode__page">
+			<div className="clouansp-page clouansp-desc-editor">
+				<div className="clouansp-page__header">
+					<div>
+						<h2>
+							{ __( 'Description', 'clouds-and-spaceships' ) }
+						</h2>
+						<p className="clouansp-help">
+							{ __(
+								'Shown below the map on the map page.',
+								'clouds-and-spaceships'
+							) }
+						</p>
+					</div>
 					{ wpEditUrl && (
 						<Button
 							variant="secondary"

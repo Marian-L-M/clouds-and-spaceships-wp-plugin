@@ -1,0 +1,8 @@
+/**
+ * Data variables in the editor canvas. Not loaded for readers, who see the
+ * value as part of the text.
+ */
+.clouansp-variable {
+	border-block-end: 1px dashed currentcolor;
+	cursor: pointer;
+}

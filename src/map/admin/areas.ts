@@ -1,6 +1,5 @@
-import { drawMapCanvas } from './canvas';
 import { areaLabelText, buildAreaPathFromNodes, drawShapeLabel } from '../../shared/map-geometry';
-import type { MapArea, Node, ShapeType, DrawState, CanvasPoint } from '../types';
+import type { MapArea, Node, ShapeType, CanvasPoint } from '../types';
 
 // Path building and area hit-testing live in src/shared/map-geometry.ts so
 // the editor and the frontend map block trace identical shapes.
@@ -60,6 +59,24 @@ export function getDefaultNodes( shapeType: ShapeType ): Node[] {
 		{ x: 0.25, y: 0.25 }, { x: 0.75, y: 0.25 },
 		{ x: 0.75, y: 0.75 }, { x: 0.25, y: 0.75 },
 	];
+}
+
+// A shape placed with a click is smaller than one from the "Add" button, so it
+// covers the spot and not half of the map.
+const PLACED_SCALE = 0.4;
+
+/** The default nodes of a shape around a point, moved in where they stick out. */
+export function placeNodes( shapeType: ShapeType, at: Node ): Node[] {
+	const nodes = getDefaultNodes( shapeType );
+	// The shapes surround the middle of the map; a circle has its center there.
+	const reach =
+		Math.max( ...nodes.map( ( n ) => Math.abs( n.x - 0.5 ) ) ) * PLACED_SCALE;
+	const within = ( v: number ) => Math.min( 1 - reach, Math.max( reach, v ) );
+	const center = { x: within( at.x ), y: within( at.y ) };
+	return nodes.map( ( n ) => ( {
+		x: center.x + ( n.x - 0.5 ) * PLACED_SCALE,
+		y: center.y + ( n.y - 0.5 ) * PLACED_SCALE,
+	} ) );
 }
 
 // Anything with a shape and nodes — areas and hierarchy regions both qualify,
@@ -211,30 +228,6 @@ export function drawAreaShape(
 			( repoNodeIdx === null && focusedNodeIdx === idx );
 		drawNodeHandle( ctx, node.x * W, node.y * H, isActive );
 	} );
-}
-
-export async function drawAreasOnCanvas(
-	canvas: HTMLCanvasElement,
-	drawState: DrawState,
-	areas: MapArea[],
-	selectedAreaId: number | null,
-	repoNodeIdx: number | null,
-	repoCursor: CanvasPoint | null,
-	focusedNodeIdx: number | null = null,
-): Promise<void> {
-	await drawMapCanvas( canvas, drawState );
-	const ctx = canvas.getContext( '2d' )!;
-	const W   = canvas.width;
-	const H   = canvas.height;
-	for ( const area of areas ) {
-		const isSel = area.id === selectedAreaId;
-		drawAreaShape(
-			ctx, area, W, H, isSel,
-			isSel ? repoNodeIdx : null,
-			isSel ? repoCursor  : null,
-			isSel ? focusedNodeIdx : null,
-		);
-	}
 }
 
 // ── Hit detection (editor-only: node handles) ─────────────────────────────────
